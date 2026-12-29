@@ -22,8 +22,15 @@ pub struct Client<'a> {
 
 impl Client<'_> {
     fn mac(&self, kind: &str, ts: i64) -> String {
-        let mut m = Hmac::<Sha256>::new_from_slice(self.secret.as_bytes()).expect("HMAC nhận mọi độ dài khoá");
-        for part in [kind, &self.site.to_string(), &self.ip.to_string(), &ts.to_string(), self.ua] {
+        let mut m = Hmac::<Sha256>::new_from_slice(self.secret.as_bytes())
+            .expect("HMAC nhận mọi độ dài khoá");
+        for part in [
+            kind,
+            &self.site.to_string(),
+            &self.ip.to_string(),
+            &ts.to_string(),
+            self.ua,
+        ] {
             m.update(&(part.len() as u64).to_be_bytes());
             m.update(part.as_bytes());
         }
@@ -40,9 +47,16 @@ impl Client<'_> {
     }
 
     pub fn verify(&self, puzzle: &str, nonce: &str, now: i64) -> bool {
-        let Some((ts, mac)) = puzzle.split_once('.') else { return false };
-        let Ok(ts) = ts.parse::<i64>() else { return false };
-        if !(0..=SOLVE_WINDOW).contains(&(now - ts)) || nonce.len() > 20 || !Self::same(mac, &self.mac("puzzle", ts)) {
+        let Some((ts, mac)) = puzzle.split_once('.') else {
+            return false;
+        };
+        let Ok(ts) = ts.parse::<i64>() else {
+            return false;
+        };
+        if !(0..=SOLVE_WINDOW).contains(&(now - ts))
+            || nonce.len() > 20
+            || !Self::same(mac, &self.mac("puzzle", ts))
+        {
             return false;
         }
         let h = Sha256::digest(format!("{puzzle}:{nonce}"));
@@ -63,8 +77,11 @@ impl Client<'_> {
             .split(';')
             .filter_map(|p| p.trim().strip_prefix(COOKIE)?.strip_prefix('='))
             .any(|v| {
-                let Some((exp, mac)) = v.split_once('.') else { return false };
-                exp.parse::<i64>().is_ok_and(|e| e > now && Self::same(mac, &self.mac("clearance", e)))
+                let Some((exp, mac)) = v.split_once('.') else {
+                    return false;
+                };
+                exp.parse::<i64>()
+                    .is_ok_and(|e| e > now && Self::same(mac, &self.mac("clearance", e)))
             })
     }
 }
@@ -76,7 +93,11 @@ pub fn safe_redirect(to: &str) -> &str {
         && !to.starts_with(VERIFY_PATH)
         && !to.contains('\\')
         && !to.chars().any(|c| c.is_control());
-    if ok { to } else { "/" }
+    if ok {
+        to
+    } else {
+        "/"
+    }
 }
 
 #[cfg(test)]
@@ -85,22 +106,41 @@ mod tests {
 
     #[test]
     fn solve_and_clear() {
-        let c = Client { secret: "s", site: Uuid::nil(), ip: "1.1.1.1".parse().unwrap(), ua: "x" };
+        let c = Client {
+            secret: "s",
+            site: Uuid::nil(),
+            ip: "1.1.1.1".parse().unwrap(),
+            ua: "x",
+        };
         let p = c.issue(1000);
-        let nonce = (0u64..).map(|n| n.to_string()).find(|n| c.verify(&p, n, 1001)).unwrap();
+        let nonce = (0u64..)
+            .map(|n| n.to_string())
+            .find(|n| c.verify(&p, n, 1001))
+            .unwrap();
         assert!(!c.verify(&p, &nonce, 1000 + SOLVE_WINDOW + 1), "hết hạn");
-        let other = Client { ip: "2.2.2.2".parse().unwrap(), ..c };
+        let other = Client {
+            ip: "2.2.2.2".parse().unwrap(),
+            ..c
+        };
         assert!(!other.verify(&p, &nonce, 1001), "gắn với IP");
         let ck = c.cookie(1000, true);
         let v = ck.split(';').next().unwrap();
-        assert!(c.cleared(v, 1001) && !other.cleared(v, 1001) && !c.cleared(v, 1000 + CLEARANCE_TTL));
+        assert!(
+            c.cleared(v, 1001) && !other.cleared(v, 1001) && !c.cleared(v, 1000 + CLEARANCE_TTL)
+        );
         assert!(!c.cleared("hwaf_clearance=99999999999.AAAA", 1));
     }
 
     #[test]
     fn redirects_stay_local() {
         assert_eq!(safe_redirect("/a?b=1"), "/a?b=1");
-        for bad in ["//evil.com", "https://evil.com", "/\\evil.com", "/a\r\nX: 1", ""] {
+        for bad in [
+            "//evil.com",
+            "https://evil.com",
+            "/\\evil.com",
+            "/a\r\nX: 1",
+            "",
+        ] {
             assert_eq!(safe_redirect(bad), "/");
         }
     }

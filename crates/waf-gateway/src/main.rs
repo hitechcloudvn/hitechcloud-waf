@@ -36,7 +36,11 @@ pub struct Args {
     #[arg(long, env = "WAF_HTTPS_LISTEN", default_value = "0.0.0.0:443")]
     https_listen: String,
     /// Bản sao cấu hình đã mã hoá, giúp khởi động khi control plane ngừng hoạt động.
-    #[arg(long, env = "WAF_CACHE_FILE", default_value = "/var/lib/hitechcloud-waf/snapshot.bin")]
+    #[arg(
+        long,
+        env = "WAF_CACHE_FILE",
+        default_value = "/var/lib/hitechcloud-waf/snapshot.bin"
+    )]
     cache_file: PathBuf,
     /// Cơ sở dữ liệu quốc gia định dạng MaxMind (.mmdb), tuỳ chọn.
     #[arg(long, env = "WAF_GEOIP_DB")]
@@ -53,7 +57,9 @@ fn main() -> Result<()> {
         )
         .init();
     let args = Args::parse();
-    let threads = args.threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get()));
+    let threads = args
+        .threads
+        .unwrap_or_else(|| std::thread::available_parallelism().map_or(2, |n| n.get()));
 
     let geo = geo::Geo::open(args.geoip_db.as_deref())?;
     let telemetry = Arc::new(telemetry::Telemetry::new());
@@ -61,14 +67,20 @@ fn main() -> Result<()> {
     let control = control::Control::new(&args, state.clone(), telemetry)?;
     control.load_cache();
 
-    let conf = ServerConf { threads, grace_period_seconds: Some(5), graceful_shutdown_timeout_seconds: Some(20), ..Default::default() };
+    let conf = ServerConf {
+        threads,
+        grace_period_seconds: Some(5),
+        graceful_shutdown_timeout_seconds: Some(20),
+        ..Default::default()
+    };
     let mut server = Server::new_with_opt_and_conf(None, conf);
     server.bootstrap();
 
     let mut svc = http_proxy_service(&server.configuration, proxy::Waf::new(state.clone()));
     svc.add_tcp(&args.http_listen);
     if !args.https_listen.is_empty() {
-        let mut tls = TlsSettings::with_callbacks(Box::new(tls::SniResolver(state))).context("khởi tạo TLS")?;
+        let mut tls = TlsSettings::with_callbacks(Box::new(tls::SniResolver(state)))
+            .context("khởi tạo TLS")?;
         tls.enable_h2();
         svc.add_tls_with_settings(&args.https_listen, None, tls);
     }

@@ -42,8 +42,17 @@ impl Telemetry {
     }
 
     pub fn record(&self, site: Uuid, s: Sample) {
-        let minute = Utc::now().duration_trunc(TimeDelta::minutes(1)).unwrap_or_else(|_| Utc::now());
-        let mut m = self.stats.entry((site, minute)).or_insert_with(|| MinuteStat { site_id: site, minute, ..Default::default() });
+        let minute = Utc::now()
+            .duration_trunc(TimeDelta::minutes(1))
+            .unwrap_or_else(|_| Utc::now());
+        let mut m = self
+            .stats
+            .entry((site, minute))
+            .or_insert_with(|| MinuteStat {
+                site_id: site,
+                minute,
+                ..Default::default()
+            });
         m.requests += 1;
         m.blocked += s.blocked as i64;
         m.challenged += s.challenged as i64;
@@ -72,7 +81,10 @@ impl Telemetry {
             config_version,
             dropped_events: self.dropped.swap(0, Ordering::Relaxed),
             events,
-            stats: keys.into_iter().filter_map(|k| self.stats.remove(&k).map(|(_, v)| v)).collect(),
+            stats: keys
+                .into_iter()
+                .filter_map(|k| self.stats.remove(&k).map(|(_, v)| v))
+                .collect(),
         }
     }
 

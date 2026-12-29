@@ -35,8 +35,14 @@ impl Resolver {
                 h.finish() as usize
             }
         } % n;
-        let order = (0..n).map(|i| (start + i) % n).filter(|i| !tried.contains(i));
-        let alive = |i: &usize| self.down.get(&(site.id, *i)).is_none_or(|t| *t < Instant::now());
+        let order = (0..n)
+            .map(|i| (start + i) % n)
+            .filter(|i| !tried.contains(i));
+        let alive = |i: &usize| {
+            self.down
+                .get(&(site.id, *i))
+                .is_none_or(|t| *t < Instant::now())
+        };
         order.clone().find(alive).or_else(|| order.clone().next())
     }
 
@@ -46,11 +52,19 @@ impl Resolver {
 
     pub async fn resolve(&self, u: &Upstream, allow_private: bool) -> Result<SocketAddr, String> {
         let key = (u.host.clone(), u.port);
-        let cached = self.dns.get(&key).filter(|e| e.0.elapsed() < DNS_TTL).map(|e| e.1.clone());
+        let cached = self
+            .dns
+            .get(&key)
+            .filter(|e| e.0.elapsed() < DNS_TTL)
+            .map(|e| e.1.clone());
         let addrs = match cached {
             Some(a) => a,
             None => {
-                let look = tokio::time::timeout(Duration::from_secs(5), tokio::net::lookup_host((u.host.as_str(), u.port))).await;
+                let look = tokio::time::timeout(
+                    Duration::from_secs(5),
+                    tokio::net::lookup_host((u.host.as_str(), u.port)),
+                )
+                .await;
                 match look {
                     Ok(Ok(a)) => {
                         let a: Vec<_> = a.collect();
@@ -58,11 +72,18 @@ impl Resolver {
                         a
                     }
                     // DNS lỗi tạm thời: dùng lại kết quả cũ nếu có.
-                    _ => self.dns.get(&key).map(|e| e.1.clone()).ok_or_else(|| format!("không phân giải được {}", u.host))?,
+                    _ => self
+                        .dns
+                        .get(&key)
+                        .map(|e| e.1.clone())
+                        .ok_or_else(|| format!("không phân giải được {}", u.host))?,
                 }
             }
         };
-        let ok: Vec<_> = addrs.into_iter().filter(|a| allow_private || is_public_ip(a.ip())).collect();
+        let ok: Vec<_> = addrs
+            .into_iter()
+            .filter(|a| allow_private || is_public_ip(a.ip()))
+            .collect();
         ok.iter()
             .find(|a| a.is_ipv4())
             .or(ok.first())
@@ -71,7 +92,8 @@ impl Resolver {
     }
 
     pub fn cleanup(&self) {
-        self.dns.retain(|_, e| e.0.elapsed() < Duration::from_secs(3600));
+        self.dns
+            .retain(|_, e| e.0.elapsed() < Duration::from_secs(3600));
         self.down.retain(|_, t| *t > Instant::now());
     }
 }

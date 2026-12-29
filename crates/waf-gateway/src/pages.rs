@@ -36,19 +36,37 @@ pub fn blocked(id: &str, brand: &str) -> String {
 pub fn too_many(id: &str, brand: &str) -> String {
     page(
         "Bạn gửi yêu cầu quá nhanh",
-        &format!("<p>Vui lòng chờ một lát rồi tải lại trang.</p><p>Mã sự kiện: <code>{}</code></p>", escape(id)),
+        &format!(
+            "<p>Vui lòng chờ một lát rồi tải lại trang.</p><p>Mã sự kiện: <code>{}</code></p>",
+            escape(id)
+        ),
         brand,
     )
 }
 
 pub fn status(code: u16, brand: &str) -> String {
     let (t, b) = match code {
-        404 => ("Không tìm thấy website", "Tên miền này chưa được cấu hình trên hệ thống."),
-        413 => ("Nội dung gửi lên quá lớn", "Hãy giảm dung lượng tệp rồi thử lại."),
-        400 => ("Yêu cầu không hợp lệ", "Máy chủ không đọc được yêu cầu này."),
-        408 => ("Hết thời gian chờ", "Máy chủ không nhận đủ dữ liệu. Hãy thử lại."),
+        404 => (
+            "Không tìm thấy website",
+            "Tên miền này chưa được cấu hình trên hệ thống.",
+        ),
+        413 => (
+            "Nội dung gửi lên quá lớn",
+            "Hãy giảm dung lượng tệp rồi thử lại.",
+        ),
+        400 => (
+            "Yêu cầu không hợp lệ",
+            "Máy chủ không đọc được yêu cầu này.",
+        ),
+        408 => (
+            "Hết thời gian chờ",
+            "Máy chủ không nhận đủ dữ liệu. Hãy thử lại.",
+        ),
         504 => ("Máy chủ gốc phản hồi quá chậm", "Hãy thử lại sau ít phút."),
-        503 => ("Website đang tạm ngưng", "Vui lòng liên hệ quản trị website."),
+        503 => (
+            "Website đang tạm ngưng",
+            "Vui lòng liên hệ quản trị website.",
+        ),
         _ => ("Không kết nối được máy chủ gốc", "Hãy thử lại sau ít phút."),
     };
     page(t, &format!("<p>{b}</p>"), brand)

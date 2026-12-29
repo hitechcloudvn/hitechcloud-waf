@@ -47,10 +47,20 @@ impl Limiter {
         if self.windows.len() >= MAX_KEYS && !self.windows.contains_key(&key) {
             return false;
         }
-        let mut w = self.windows.entry(key).or_insert(Window { start: now, len, cur: 0, prev: 0 });
+        let mut w = self.windows.entry(key).or_insert(Window {
+            start: now,
+            len,
+            cur: 0,
+            prev: 0,
+        });
         let age = now.saturating_duration_since(w.start);
         if age >= len * 2 || w.len != len {
-            *w = Window { start: now, len, cur: 0, prev: 0 };
+            *w = Window {
+                start: now,
+                len,
+                cur: 0,
+                prev: 0,
+            };
         } else if age >= len {
             w.prev = w.cur;
             w.cur = 0;
@@ -63,12 +73,17 @@ impl Limiter {
 
     pub fn ban(&self, site: Uuid, ip: IpAddr, secs: u32) {
         if self.bans.len() < MAX_KEYS {
-            self.bans.insert((site, ip_key(ip)), Instant::now() + Duration::from_secs(secs as u64));
+            self.bans.insert(
+                (site, ip_key(ip)),
+                Instant::now() + Duration::from_secs(secs as u64),
+            );
         }
     }
 
     pub fn banned(&self, site: Uuid, ip: IpAddr) -> bool {
-        self.bans.get(&(site, ip_key(ip))).is_some_and(|t| *t > Instant::now())
+        self.bans
+            .get(&(site, ip_key(ip)))
+            .is_some_and(|t| *t > Instant::now())
     }
 
     /// `true` tối đa một lần mỗi 10 giây cho mỗi khoá, tránh nhật ký bị ngập bởi IP đã cấm.
@@ -84,7 +99,8 @@ impl Limiter {
 
     pub fn cleanup(&self) {
         let now = Instant::now();
-        self.windows.retain(|_, w| now.saturating_duration_since(w.start) < w.len * 2);
+        self.windows
+            .retain(|_, w| now.saturating_duration_since(w.start) < w.len * 2);
         self.bans.retain(|_, t| *t > now);
         self.quiet.retain(|_, t| *t > now);
     }

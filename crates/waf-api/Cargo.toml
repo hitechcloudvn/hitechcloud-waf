@@ -22,7 +22,7 @@ ipnet.workspace = true
 rand.workspace = true
 reqwest.workspace = true
 rustls-pemfile = "2"
-rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "std"] }
 serde.workspace = true
 serde_json.workspace = true
 sha1 = "0.10"
@@ -41,3 +41,8 @@ uuid.workspace = true
 waf-engine.workspace = true
 waf-types.workspace = true
 x509-parser = "0.17"
+
+[dev-dependencies]
+http-body-util = "0.1"
+rcgen = "0.14"
+tower = { version = "0.5", features = ["util"] }

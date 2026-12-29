@@ -19,7 +19,9 @@ impl Site {
             .into_iter()
             .filter_map(|r| {
                 let (id, site) = (r.id, cfg.id);
-                CompiledRule::compile(r).map_err(|e| tracing::warn!(rule = %id, %site, "bỏ qua quy tắc lỗi: {e}")).ok()
+                CompiledRule::compile(r)
+                    .map_err(|e| tracing::warn!(rule = %id, %site, "bỏ qua quy tắc lỗi: {e}"))
+                    .ok()
             })
             .collect();
         rules.sort_by_key(|r| r.rule.priority);
@@ -30,7 +32,11 @@ impl Site {
     /// trong mỗi cấp thì cho phép đứng trước chặn.
     pub fn ip_list(&self, ip: IpAddr) -> Option<IpListKind> {
         let now = Utc::now();
-        self.cfg.ip_entries.iter().find(|e| e.net.contains(&ip) && e.expires_at.is_none_or(|t| t > now)).map(|e| e.kind)
+        self.cfg
+            .ip_entries
+            .iter()
+            .find(|e| e.net.contains(&ip) && e.expires_at.is_none_or(|t| t > now))
+            .map(|e| e.kind)
     }
 }
 
@@ -51,7 +57,11 @@ fn parent(host: &str) -> Option<&str> {
 
 impl Runtime {
     pub fn build(s: Snapshot) -> Self {
-        let mut rt = Runtime { version: s.version, challenge_secret: s.challenge_secret, ..Default::default() };
+        let mut rt = Runtime {
+            version: s.version,
+            challenge_secret: s.challenge_secret,
+            ..Default::default()
+        };
         for cfg in s.sites {
             let site = Arc::new(Site::new(cfg));
             for d in &site.cfg.domains {
@@ -72,16 +82,26 @@ impl Runtime {
                 Err(e) => tracing::warn!(domains = ?c.domains, "bỏ qua chứng chỉ lỗi: {e}"),
             }
         }
-        rt.acme = s.acme.into_iter().map(|a| (a.token, a.key_authorization)).collect();
+        rt.acme = s
+            .acme
+            .into_iter()
+            .map(|a| (a.token, a.key_authorization))
+            .collect();
         rt
     }
 
     pub fn site(&self, host: &str) -> Option<Arc<Site>> {
-        self.exact.get(host).or_else(|| self.wildcard.get(parent(host)?)).cloned()
+        self.exact
+            .get(host)
+            .or_else(|| self.wildcard.get(parent(host)?))
+            .cloned()
     }
 
     pub fn cert(&self, host: &str) -> Option<Arc<Cert>> {
-        self.certs.get(host).or_else(|| self.certs.get(&format!("*.{}", parent(host)?))).cloned()
+        self.certs
+            .get(host)
+            .or_else(|| self.certs.get(&format!("*.{}", parent(host)?)))
+            .cloned()
     }
 }
 
@@ -95,6 +115,12 @@ pub struct State {
 
 impl State {
     pub fn new(geo: Geo, telemetry: Arc<Telemetry>) -> Self {
-        Self { runtime: Default::default(), limiter: Default::default(), geo, telemetry, resolver: Default::default() }
+        Self {
+            runtime: Default::default(),
+            limiter: Default::default(),
+            geo,
+            telemetry,
+            resolver: Default::default(),
+        }
     }
 }

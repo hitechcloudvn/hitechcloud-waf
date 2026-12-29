@@ -6,7 +6,10 @@ pub struct Geo(Option<maxminddb::Reader<Vec<u8>>>);
 impl Geo {
     pub fn open(path: Option<&Path>) -> Result<Self> {
         Ok(Self(match path {
-            Some(p) => Some(maxminddb::Reader::open_readfile(p).with_context(|| format!("mở GeoIP {}", p.display()))?),
+            Some(p) => Some(
+                maxminddb::Reader::open_readfile(p)
+                    .with_context(|| format!("mở GeoIP {}", p.display()))?,
+            ),
             None => None,
         }))
     }
