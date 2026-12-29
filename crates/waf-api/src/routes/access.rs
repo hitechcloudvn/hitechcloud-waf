@@ -58,11 +58,13 @@ struct Meta {
     features: Vec<Feature>,
     #[schema(value_type = Vec<String>)]
     attack_categories: Vec<waf_types::Category>,
+    /// Địa chỉ gateway để trỏ DNS về (tên CNAME hoặc IP).
+    edge_targets: Vec<String>,
 }
 
 /// Danh mục quyền, tính năng gói và nhóm tấn công.
 #[utoipa::path(get, path = "/meta", tag = "Người dùng", responses((status = 200, body = Meta)))]
-async fn meta(_: Actor) -> Json<Meta> {
+async fn meta(State(app): State<App>, _: Actor) -> Json<Meta> {
     Json(Meta {
         permissions: perm::PERMISSIONS.to_vec(),
         features: perm::FEATURES
@@ -70,6 +72,7 @@ async fn meta(_: Actor) -> Json<Meta> {
             .map(|(key, label)| Feature { key, label })
             .collect(),
         attack_categories: waf_types::Category::ALL.to_vec(),
+        edge_targets: app.cfg.edge_targets.clone(),
     })
 }
 

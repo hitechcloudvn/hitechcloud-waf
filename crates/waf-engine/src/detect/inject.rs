@@ -129,7 +129,7 @@ pub fn command(v: &str) -> Option<Hit> {
 fn rx_dyn(p: &str, slot: usize) -> &'static regex::Regex {
     use std::sync::OnceLock;
     static R: [OnceLock<regex::Regex>; 2] = [OnceLock::new(), OnceLock::new()];
-    R[slot].get_or_init(|| regex::Regex::new(p).expect("static regex"))
+    R[slot].get_or_init(|| super::compile(p))
 }
 
 pub fn traversal(v: &str) -> Option<Hit> {
@@ -313,6 +313,43 @@ pub fn xxe(v: &str) -> Option<Hit> {
     Some(Hit::new(s, id, "Thực thể XML ngoài"))
 }
 
+/// Nội dung nằm giữa các cặp dấu biểu thức, kèm cờ cho biết có phải `<% %>` không.
+/// Mỗi cặp dấu được quét tuyến tính; regex tương đương có thể bị chuỗi `{{{{` làm chậm bậc hai.
+fn expressions(v: &str) -> Vec<(&str, bool)> {
+    const MAX: usize = 1600;
+    let mut out = Vec::new();
+    for (open, close) in [
+        ("{{", "}}"),
+        ("${", "}"),
+        ("#{", "}"),
+        ("*{", "}"),
+        ("@{", "}"),
+        ("<%", "%>"),
+        ("{%", "%}"),
+    ] {
+        let (mut pos, mut end) = (0, 0);
+        while let Some(p) = v[pos..].find(open) {
+            let start = pos + p + open.len();
+            if end < start {
+                match v[start..].find(close) {
+                    Some(e) => end = start + e,
+                    None => break,
+                }
+            }
+            if end - start <= MAX {
+                if end > start {
+                    let e = &v[start..end];
+                    out.push((e.strip_prefix('=').unwrap_or(e), open == "<%"));
+                }
+                pos = end + close.len();
+            } else {
+                pos = start;
+            }
+        }
+    }
+    out
+}
+
 pub fn ssti(v: &str) -> Option<Hit> {
     if !v.contains(['{', '%', '#', '@']) {
         return None;
@@ -325,17 +362,13 @@ pub fn ssti(v: &str) -> Option<Hit> {
             "Biểu thức template phía máy chủ",
         ));
     }
-    let inner = rx!(
-        r"(?s)\{\{(.{1,400}?)\}\}|\$\{([^}]{1,400})\}|#\{([^}]{1,400})\}|\*\{([^}]{1,400})\}|<%=?(.{1,400}?)%>|\{%(.{1,400}?)%\}|@\{([^}]{1,400})\}|\[\[(\$\{.{1,400}?)\]\]"
-    );
     let mut best = 0;
-    for c in inner.captures_iter(v).take(50) {
-        let e = c.iter().skip(1).flatten().next().map_or("", |m| m.as_str());
-        if rx!(r"(?i)__(?:class|globals|mro|subclasses|base|bases|init|builtins|import)__|\bconstructor\b|\b_self\b|\.env\b|\blipsum\b|\bcycler\b|\bjoiner\b|\bself\.|\bconfig\.items|\brequest\.(?:application|__|attr|environ)|getRuntime|ProcessBuilder|\bT\s*\(|freemarker|\bnew\s+java|\bjava\.|\bgetClass\b|\|\s*attr\s*\(|registerUndefinedFilterCallback|\|\s*(?:filter|map|sort|reduce)\s*\(\s*['\x22]?(?:system|exec|passthru)|\bpopen\b|\bsystem\s*\(|\bexec\s*\(|\bReflection|\bscope\b.{0,40}\bvar").is_match(e) {
+    for (e, erb) in expressions(v) {
+        if rx!(r"(?i)__(?:class|globals|mro|subclasses|base|bases|init|builtins|import)__|\bconstructor\b|\b_self\b|\.env\b|\blipsum\b|\bcycler\b|\bjoiner\b|\bself\.|\bconfig\.items|\brequest\.(?:application|__|attr|environ)|getRuntime|ProcessBuilder|\bT\s*\(\s*[a-z]+\.[\w.]+|freemarker|\bnew\s+java|\bjava\.|\bgetClass\b|\|\s*attr\s*\(|registerUndefinedFilterCallback|\|\s*(?:filter|map|sort|reduce)\s*\(\s*['\x22]?(?:system|exec|passthru)|\bpopen\b|\bsystem\s*\(|\bexec\s*\(|\bReflection|\bscope\b.{0,40}\bvar").is_match(e) {
             best = best.max(94);
         } else if rx!(r"^\s*['\x22]?\d+['\x22]?\s*[*+]\s*['\x22]?\d+['\x22]?\s*$").is_match(e) {
             best = best.max(86);
-        } else if c.get(5).is_some() {
+        } else if erb {
             best = best.max(62);
         }
     }
@@ -574,6 +607,7 @@ mod tests {
             "{{''.__class__.__mro__[1]}}",
             "<%= 7*7 %>",
             "#{7*7}",
+            "${a} ${b} ${c} {{x}} <%= 7*7 %>",
             "${T(java.lang.Runtime).getRuntime()}",
         ] {
             assert!(c(ssti(a)) >= 70, "{a}");

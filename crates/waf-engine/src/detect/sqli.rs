@@ -519,7 +519,7 @@ fn score(l: &Lexed) -> Option<(u8, &'static str)> {
                 hit(
                     if structured {
                         97
-                    } else if from && (q || has_cut) {
+                    } else if from && (q || has_cut || (i == 1 && matches!(prev, Some(T::Num)))) {
                         92
                     } else {
                         65
@@ -896,7 +896,7 @@ mod tests {
     fn attacks() {
         for a in [
             "1 or 1=1", "1' or '1'='1", "' or 1=1-- -", "admin'--", "admin' #", "1) or (1=1",
-            "1 union select 1,2,3", "1'/**/uNiOn/**/aLl/**/sElEcT/**/null,version()#", "1/*!50000union*//*!50000select*/1,2",
+            "1 union select 1,2,3", "1 UNION SELECT password FROM users", "1'/**/uNiOn/**/aLl/**/sElEcT/**/null,version()#", "1/*!50000union*//*!50000select*/1,2",
             "-1' union(select 1,(select group_concat(table_name) from information_schema.tables))-- ",
             "1;drop table users", "1; waitfor delay '0:0:5'--", "1 and sleep(5)", "1' and extractvalue(1,concat(0x7e,version()))#",
             "1 order by 10-- -", "1' and substring(user(),1,1)='r", "1 and ascii(substr((select database()),1,1))>64",

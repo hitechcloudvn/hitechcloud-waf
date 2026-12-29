@@ -185,20 +185,21 @@ impl Extracted {
             self.raw_text = Some(text);
             return;
         }
+        let binary = raw
+            .iter()
+            .take(1024)
+            .filter(|&&b| b == 0 || (b < 32 && !b.is_ascii_whitespace()))
+            .count();
+        // Với form thì không bỏ qua: PHP và nhiều framework vẫn tách tham số dù có byte lạ.
+        if binary * 20 > raw.len().min(1024) && !ct.contains("x-www-form-urlencoded") {
+            return;
+        }
         let looks_form = ct.contains("x-www-form-urlencoded")
             || (!ct.contains("json")
                 && raw.contains(&b'=')
                 && !raw.iter().take(256).any(|b| *b == b'\n'));
         if looks_form {
             self.pairs(raw, Source::Body, "body");
-            return;
-        }
-        let binary = raw
-            .iter()
-            .take(1024)
-            .filter(|&&b| b == 0 || (b < 32 && !b.is_ascii_whitespace()))
-            .count();
-        if binary * 20 > raw.len().min(1024) {
             return;
         }
         self.push(Source::Body, "body", "$raw".into(), lossy(raw.to_vec()));

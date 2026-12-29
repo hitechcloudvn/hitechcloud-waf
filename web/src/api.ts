@@ -1,0 +1,65 @@
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import type { components } from './schema'
+import { toast } from './ui'
+
+export type S = components['schemas']
+export type Page<T> = { data: T[]; total: number; page: number; per_page: number }
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, detail: string) {
+    super(detail)
+  }
+}
+
+export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+  let r: Response
+  try {
+    r = await fetch('/api/v1' + path, {
+      method,
+      headers: { 'X-Requested-With': 'web', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, 'network', 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.')
+  }
+  const text = await r.text()
+  let data: any
+  try {
+    data = text ? JSON.parse(text) : undefined
+  } catch {
+    data = undefined
+  }
+  if (!r.ok) throw new ApiError(r.status, data?.code ?? 'http', data?.detail ?? `Máy chủ trả về lỗi ${r.status}`)
+  return data as T
+}
+
+/** Ghép query string, bỏ các giá trị trống. */
+export function qs(o: Record<string, string | number | null | undefined>) {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(o)) if (v !== null && v !== undefined && v !== '') p.set(k, String(v))
+  const s = p.toString()
+  return s ? '?' + s : ''
+}
+
+export function useGet<T>(path: string | null, opts: { refetch?: number } = {}) {
+  return useQuery<T, ApiError>({
+    queryKey: [path],
+    queryFn: () => api<T>('GET', path!),
+    enabled: path !== null,
+    refetchInterval: opts.refetch,
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Thao tác ghi: làm mới dữ liệu khi xong, báo kết quả. */
+export function useSave<A = void, R = unknown>(fn: (a: A) => Promise<R>, done?: string, after?: (r: R, a: A) => void) {
+  const qc = useQueryClient()
+  return useMutation<R, ApiError, A>({
+    mutationFn: fn,
+    onSuccess: (r, a) => {
+      void qc.invalidateQueries()
+      if (done) toast(done)
+      after?.(r, a)
+    },
+  })
+}

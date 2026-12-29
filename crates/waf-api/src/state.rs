@@ -21,6 +21,9 @@ pub struct Config {
     /// Địa chỉ công khai của giao diện quản trị.
     #[arg(long, env = "WAF_PUBLIC_URL", default_value = "http://localhost:8080")]
     pub public_url: String,
+    /// Địa chỉ gateway mà khách hàng trỏ DNS về (tên CNAME hoặc IP), cách nhau bằng dấu phẩy.
+    #[arg(long, env = "WAF_EDGE_TARGETS", value_delimiter = ',')]
+    pub edge_targets: Vec<String>,
     /// Thư mục giao diện web đã build.
     #[arg(long, env = "WAF_WEB_DIR", default_value = "web/dist")]
     pub web_dir: PathBuf,
