@@ -27,7 +27,7 @@ pub fn router() -> OpenApiRouter<App> {
 }
 
 /// Tên snake_case của enum như lưu trong DB.
-fn tag<T: Serialize>(v: &T) -> String {
+pub fn tag<T: Serialize>(v: &T) -> String {
     serde_json::to_value(v)
         .ok()
         .and_then(|v| v.as_str().map(str::to_owned))

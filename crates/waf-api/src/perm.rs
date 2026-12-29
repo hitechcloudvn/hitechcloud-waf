@@ -206,6 +206,7 @@ pub const FEATURES: &[(&str, &str)] = &[
     ("acme", "Chứng chỉ tự động"),
     ("webhooks", "Cảnh báo webhook"),
     ("api_access", "Truy cập API"),
+    ("threat_intel", "Chặn IP xấu theo nguồn dữ liệu"),
     ("white_label", "Tuỳ biến thương hiệu"),
 ];
 

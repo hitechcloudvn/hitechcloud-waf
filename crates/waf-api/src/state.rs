@@ -1,3 +1,4 @@
+use anyhow::Context;
 use clap::Parser;
 use dashmap::DashMap;
 use sqlx::PgPool;
@@ -45,7 +46,18 @@ pub struct Config {
     /// Cho phép webhook gọi tới địa chỉ nội bộ. Chỉ bật khi kiểm thử.
     #[arg(long, env = "WAF_ALLOW_PRIVATE_WEBHOOKS", default_value_t = false, action = clap::ArgAction::Set)]
     pub allow_private_webhooks: bool,
+    /// Proxy HTTP cho webhook và nguồn IP khi máy chủ không ra Internet trực tiếp.
+    #[arg(long, env = "WAF_OUTBOUND_PROXY", hide_env_values = true)]
+    pub outbound_proxy: Option<String>,
+    /// Máy chủ thư cho cảnh báo email, ví dụ smtps://tai-khoan:mat-khau@smtp.example.vn:465.
+    #[arg(long, env = "WAF_SMTP_URL", hide_env_values = true)]
+    pub smtp_url: Option<String>,
+    /// Người gửi, ví dụ `HiTechCloud WAF <waf@example.vn>`.
+    #[arg(long, env = "WAF_SMTP_FROM")]
+    pub smtp_from: Option<String>,
 }
+
+type Smtp = lettre::AsyncSmtpTransport<lettre::Tokio1Executor>;
 
 /// Bộ đếm đăng nhập sai trong bộ nhớ.
 #[derive(Default)]
@@ -84,6 +96,7 @@ pub struct Inner {
     pub hook_box: SecretBox,
     pub attempts: Attempts,
     pub snapshots: crate::snapshot::Snapshots,
+    pub smtp: Option<Smtp>,
 }
 
 #[derive(Clone)]
@@ -102,6 +115,16 @@ impl App {
             cfg.secret_key.len() >= 32,
             "WAF_SECRET_KEY cần tối thiểu 32 ký tự ngẫu nhiên"
         );
+        let smtp = match cfg.smtp_url.as_deref().filter(|u| !u.is_empty()) {
+            Some(u) => {
+                anyhow::ensure!(
+                    cfg.smtp_from.is_some(),
+                    "WAF_SMTP_URL cần kèm WAF_SMTP_FROM"
+                );
+                Some(Smtp::from_url(u).context("WAF_SMTP_URL")?.build())
+            }
+            None => None,
+        };
         let b = |c| SecretBox::derive(&cfg.secret_key, c);
         Ok(Self(Arc::new(Inner {
             tls_box: b("tls-key"),
@@ -109,6 +132,7 @@ impl App {
             hook_box: b("webhook"),
             attempts: Default::default(),
             snapshots: Default::default(),
+            smtp,
             db,
             cfg,
         })))

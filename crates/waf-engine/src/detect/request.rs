@@ -92,9 +92,58 @@ pub fn looks_automated(ua: &str, has_accept: bool, has_accept_language: bool) ->
         && !(has_accept && has_accept_language)
 }
 
+/// Bot khai báo mục đích thu thập dữ liệu cho AI. Trả về tên khớp.
+pub fn ai_crawler(ua: &str) -> Option<String> {
+    rx!(r"(?i)gptbot|chatgpt-user|oai-searchbot|claudebot|claude-web|claude-user|claude-searchbot|anthropic-ai|ccbot|bytespider|google-cloudvertexbot|perplexitybot|perplexity-user|amazonbot|meta-externalagent|meta-externalfetcher|cohere-ai|cohere-training-data-crawler|diffbot|ai2bot|omgili|omgilibot|youbot|petalbot|imagesiftbot|timpibot|mistralai-user|duckassistbot|friendlycrawler|img2dataset|pangubot|kangaroo bot")
+        .find(ua)
+        .map(|m| m.as_str().to_owned())
+}
+
+/// Bot SEO và thu thập nội dung hàng loạt.
+pub fn scraper(ua: &str) -> Option<String> {
+    rx!(r"(?i)ahrefsbot|ahrefssiteaudit|semrushbot|siteauditbot|mj12bot|dotbot|blexbot|dataforseobot|serpstatbot|zoominfobot|barkrowler|megaindex|seokicks|linkpadbot|screaming frog|httrack|webcopier|teleport pro|webzip|scrapy|python-scrapy|sitesucker|webreaper|heritrix|nutch")
+        .find(ua)
+        .map(|m| m.as_str().to_owned())
+}
+
+/// Bot tìm kiếm mà User-Agent tự xưng: tên và các hậu tố DNS ngược do nhà cung cấp công bố.
+/// Chỉ thêm bot có hậu tố chắc chắn: sai hậu tố là chặn nhầm bot thật.
+pub fn search_bot(ua: &str) -> Option<(&'static str, &'static [&'static str])> {
+    let u = ua.to_ascii_lowercase();
+    const BOTS: &[(&str, &str, &[&str])] = &[
+        ("googlebot", "Googlebot", &[".googlebot.com", ".google.com"]),
+        ("bingbot", "Bingbot", &[".search.msn.com"]),
+        ("applebot", "Applebot", &[".applebot.apple.com"]),
+        (
+            "yandexbot",
+            "YandexBot",
+            &[".yandex.ru", ".yandex.net", ".yandex.com"],
+        ),
+        ("baiduspider", "Baiduspider", &[".baidu.com", ".baidu.jp"]),
+    ];
+    BOTS.iter().find(|b| u.contains(b.0)).map(|b| (b.1, b.2))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bots() {
+        let chrome =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36";
+        assert_eq!(
+            ai_crawler("Mozilla/5.0; compatible; GPTBot/1.2").as_deref(),
+            Some("GPTBot")
+        );
+        assert!(scraper("Mozilla/5.0 (compatible; AhrefsBot/7.0)").is_some());
+        assert!(search_bot("Mozilla/5.0 (compatible; Googlebot/2.1)").is_some());
+        assert!(
+            ai_crawler(chrome).is_none()
+                && scraper(chrome).is_none()
+                && search_bot(chrome).is_none()
+        );
+    }
 
     #[test]
     fn paths_and_uploads() {

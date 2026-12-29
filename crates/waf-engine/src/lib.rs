@@ -263,6 +263,33 @@ fn scan_value(c: &mut Collector, input: &Input, v: &str) {
     }
 }
 
+/// Bỏ các phát hiện khớp ngoại lệ. Đường dẫn chứa `..` không bao giờ được miễn,
+/// nếu không `/mien/../admin` sẽ mượn được ngoại lệ của `/mien/*`.
+fn exclude(out: &mut Vec<Finding>, path: &str, policy: &Policy) {
+    let paths = decode::variants(path);
+    if paths
+        .iter()
+        .any(|p| p.contains("..") || p.contains(['\\', '\0', ';']) || p.contains("//"))
+    {
+        return;
+    }
+    let path = normalize_path(path);
+    let on: Vec<_> = policy
+        .exclusions
+        .iter()
+        .filter(|e| match e.path.strip_suffix('*') {
+            Some(pre) => path.starts_with(pre),
+            None => path == e.path,
+        })
+        .collect();
+    out.retain(|f| {
+        !on.iter().any(|e| {
+            e.category.is_none_or(|c| c == f.category)
+                && e.location.as_ref().is_none_or(|l| *l == f.location)
+        })
+    });
+}
+
 /// Kiểm tra toàn bộ request theo chính sách.
 pub fn inspect(req: &Request, policy: &Policy) -> Verdict {
     let mut c = Collector {
@@ -392,6 +419,9 @@ pub fn inspect(req: &Request, policy: &Policy) -> Verdict {
     if let Some(t) = &x.raw_text {
         c.add(Category::Xxe, inject::xxe(t), "body", t);
     }
+    if !c.out.is_empty() && !policy.exclusions.is_empty() {
+        exclude(&mut c.out, req.path, policy);
+    }
     c.out.sort_by_key(|f| std::cmp::Reverse(f.confidence));
     Verdict { findings: c.out }
 }
@@ -478,6 +508,54 @@ mod tests {
         assert_eq!(normalize_path("/a/%2e%2e//admin/./x/"), "/admin/x/");
         assert_eq!(normalize_path("/%2561dmin"), "/admin");
         assert_eq!(normalize_path("/../.."), "/");
+    }
+
+    #[test]
+    fn exclusions_are_narrow() {
+        let mut p = Policy::default();
+        p.exclusions = vec![waf_types::Exclusion {
+            path: "/bai-viet/*".into(),
+            category: Some(Category::Xss),
+            location: Some("query:nd".into()),
+            note: String::new(),
+        }];
+        p.validate().unwrap();
+        let hit = |path: &str, query: &str| {
+            inspect(
+                &Request {
+                    method: "GET",
+                    path,
+                    query,
+                    headers: &[],
+                    body: b"",
+                },
+                &p,
+            )
+            .is_attack()
+        };
+        let x = "nd=%3Cscript%3Ealert(1)%3C/script%3E";
+        assert!(!hit("/bai-viet/sua", x));
+        assert!(hit("/b%C3%A0i-viet", x) && !hit("/bai-viet/m%E1%BB%9Bi", x));
+        assert!(hit("/khac", x), "đường dẫn khác");
+        assert!(hit("/bai-viet/sua", &x.replace("nd", "q")), "tham số khác");
+        assert!(
+            hit("/bai-viet/sua", "nd=1'%20union%20select%201,2--"),
+            "nhóm khác"
+        );
+        for sneaky in [
+            "/bai-viet/../khac",
+            "/bai-viet/%2e%2e/khac",
+            "/bai-viet/%252e%252e/khac",
+        ] {
+            assert!(hit(sneaky, x), "{sneaky}");
+        }
+        p.exclusions[0] = waf_types::Exclusion {
+            path: "/*".into(),
+            category: None,
+            location: None,
+            note: String::new(),
+        };
+        assert!(p.validate().is_err());
     }
 
     /// Đầu vào bất kỳ không được làm engine panic.

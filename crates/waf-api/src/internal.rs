@@ -131,6 +131,18 @@ async fn telemetry(
         .bind(serde_json::to_value(&b.stats).map_err(anyhow::Error::from)?)
         .execute(&mut *tx)
         .await?;
+        sqlx::query(
+            "INSERT INTO usage_monthly AS t
+             SELECT x.site_id, date_trunc('month', x.minute AT TIME ZONE 'UTC')::date AS month, s.org_id, sum(x.requests), sum(x.blocked), sum(x.challenged), sum(x.bytes_out)
+             FROM jsonb_to_recordset($1) AS x(site_id uuid, minute timestamptz, requests bigint, blocked bigint, challenged bigint, bytes_out bigint)
+             JOIN sites s ON s.id = x.site_id GROUP BY 1, 2, 3 ORDER BY 1, 2
+             ON CONFLICT (site_id, month) DO UPDATE SET
+               requests = t.requests + EXCLUDED.requests, blocked = t.blocked + EXCLUDED.blocked,
+               challenged = t.challenged + EXCLUDED.challenged, bytes_out = t.bytes_out + EXCLUDED.bytes_out",
+        )
+        .bind(serde_json::to_value(&b.stats).map_err(anyhow::Error::from)?)
+        .execute(&mut *tx)
+        .await?;
     }
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

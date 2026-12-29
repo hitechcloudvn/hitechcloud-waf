@@ -3,6 +3,7 @@
 mod acme;
 mod auth;
 mod error;
+mod feeds;
 mod internal;
 mod jobs;
 mod perm;
@@ -42,7 +43,7 @@ use utoipa_swagger_ui::SwaggerUi;
     info(
         title = "HiTechCloud WAF API",
         version = "1.0.0",
-        description = "API quản trị WAF đa tenant.\n\n**Xác thực**: gửi khoá API qua `Authorization: Bearer hwaf_...`, hoặc dùng cookie phiên của giao diện web (khi đó mọi yêu cầu ghi cần thêm header `X-Requested-With`).\n\n**Phạm vi**: nền tảng thấy mọi tổ chức, đại lý thấy mình và khách hàng của mình, khách hàng chỉ thấy mình. Dữ liệu ngoài phạm vi luôn trả về 404.\n\n**Lỗi**: theo RFC 9457 `application/problem+json`, trường `code` ổn định để lập trình.",
+        description = "API quản trị WAF đa tenant.\n\n**Xác thực**: gửi khoá API qua `Authorization: Bearer hwaf_...`, hoặc dùng cookie phiên của giao diện web (khi đó mọi yêu cầu ghi cần thêm header `X-Requested-With`).\n\n**Phạm vi**: nền tảng thấy mọi tổ chức, đại lý thấy mình và khách hàng của mình, khách hàng chỉ thấy mình. Dữ liệu ngoài phạm vi luôn trả về 404.\n\n**Tệp CSV**: các đường dẫn `/export` trả về UTF-8 có BOM để mở thẳng bằng Excel.\n\n**Lỗi**: theo RFC 9457 `application/problem+json`, trường `code` ổn định để lập trình.",
     ),
     servers((url = "/api/v1")),
     security(("api_key" = []), ("session" = [])),
@@ -76,6 +77,8 @@ fn api() -> (Router<App>, utoipa::openapi::OpenApi) {
         .merge(rules::router())
         .merge(certs::router())
         .merge(events::router())
+        .merge(insight::router())
+        .merge(feeds::router())
         .merge(ops::router())
         .split_for_parts()
 }
@@ -155,6 +158,7 @@ async fn main() -> Result<()> {
     tokio::spawn(acme::run(app.clone()));
     tokio::spawn(jobs::cleanup(app.clone()));
     tokio::spawn(jobs::alerts(app.clone()));
+    tokio::spawn(feeds::run(app.clone()));
     let l = tokio::net::TcpListener::bind(&listen)
         .await
         .with_context(|| format!("mở cổng {listen}"))?;

@@ -1,6 +1,7 @@
 //! Trang chặn, trang thử thách và trang lỗi.
 
 use crate::challenge::VERIFY_PATH;
+use waf_types::BlockPage;
 
 pub fn escape(s: &str) -> String {
     s.chars().fold(String::with_capacity(s.len()), |mut o, c| {
@@ -25,10 +26,47 @@ fn page(title: &str, body: &str, brand: &str) -> String {
     )
 }
 
-pub fn blocked(id: &str, brand: &str) -> String {
+/// Đoạn văn do khách hàng nhập: thoát HTML, giữ ngắt dòng.
+fn text(s: &str) -> String {
+    s.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(|l| format!("<p>{}</p>", escape(l)))
+        .collect()
+}
+
+fn or<'a>(s: &'a str, default: &'a str) -> &'a str {
+    if s.trim().is_empty() {
+        default
+    } else {
+        s
+    }
+}
+
+pub fn blocked(id: &str, brand: &str, c: &BlockPage) -> String {
+    let contact = if c.contact.trim().is_empty() {
+        String::new()
+    } else {
+        format!("<p>Liên hệ hỗ trợ: {}</p>", escape(c.contact.trim()))
+    };
     page(
-        "Yêu cầu đã bị chặn",
-        &format!("<p>Hệ thống bảo vệ nhận thấy yêu cầu này có dấu hiệu không an toàn. Nếu bạn cho rằng đây là nhầm lẫn, hãy gửi mã sự kiện dưới đây cho quản trị website.</p><p>Mã sự kiện: <code>{}</code></p>", escape(id)),
+        &escape(or(&c.title, "Yêu cầu đã bị chặn")),
+        &format!(
+            "{}<p>Mã sự kiện: <code>{}</code></p>{contact}",
+            text(or(&c.message, "Hệ thống bảo vệ nhận thấy yêu cầu này có dấu hiệu không an toàn. Nếu bạn cho rằng đây là nhầm lẫn, hãy gửi mã sự kiện dưới đây cho quản trị website.")),
+            escape(id)
+        ),
+        brand,
+    )
+}
+
+pub fn maintenance(message: &str, brand: &str) -> String {
+    page(
+        "Website đang bảo trì",
+        &text(or(
+            message,
+            "Chúng tôi đang nâng cấp hệ thống. Vui lòng quay lại sau ít phút.",
+        )),
         brand,
     )
 }
@@ -97,4 +135,22 @@ location.replace(d.v+'?p='+encodeURIComponent(d.p)+'&n='+c+'&r='+encodeURICompon
         ),
         brand,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn customer_text_is_never_html() {
+        let c = BlockPage {
+            title: "<script>a</script>".into(),
+            message: "Dòng 1\n<img src=x onerror=alert(1)>".into(),
+            contact: "<b>x</b>".into(),
+        };
+        let h = blocked("id", "x", &c);
+        assert!(!h.contains("<script>") && !h.contains("<img") && !h.contains("<b>"));
+        assert!(h.contains("<p>Dòng 1</p>"));
+        assert!(blocked("id", "x", &BlockPage::default()).contains("Yêu cầu đã bị chặn"));
+    }
 }

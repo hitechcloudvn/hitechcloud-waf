@@ -88,4 +88,7 @@ pub struct Snapshot {
     pub sites: Vec<SiteConfig>,
     pub certs: Vec<CertBundle>,
     pub acme: Vec<AcmeToken>,
+    /// IP xấu từ các nguồn dữ liệu, đã gộp.
+    #[serde(default)]
+    pub threat_nets: Vec<IpNet>,
 }

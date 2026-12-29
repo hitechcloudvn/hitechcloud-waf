@@ -14,7 +14,7 @@ use std::net::IpAddr;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
-use waf_types::{net::is_public_ip, GeoMode, LbAlgorithm, Policy, Upstream};
+use waf_types::{net::is_public_ip, BotAction, GeoMode, LbAlgorithm, Policy, Upstream};
 
 pub fn router() -> OpenApiRouter<App> {
     OpenApiRouter::new()
@@ -246,11 +246,20 @@ fn check_upstreams(org: &OrgRef, us: &mut [Upstream]) -> ApiResult<()> {
 
 fn check_policy(org: &OrgRef, p: &Policy) -> ApiResult<()> {
     p.validate().map_err(bad)?;
-    if p.under_attack || p.bot_challenge {
+    let b = &p.bots;
+    if p.under_attack
+        || p.bot_challenge
+        || b.verify_search_bots
+        || b.ai_crawlers != BotAction::Allow
+        || b.scrapers != BotAction::Allow
+    {
         org.feature("bot_protection")?;
     }
     if p.geo.mode != GeoMode::Off {
         org.feature("geo_blocking")?;
+    }
+    if p.threat_intel {
+        org.feature("threat_intel")?;
     }
     Ok(())
 }

@@ -12,12 +12,13 @@ use uuid::Uuid;
 pub fn router() -> OpenApiRouter<App> {
     OpenApiRouter::new()
         .routes(routes!(list))
+        .routes(routes!(export))
         .routes(routes!(get_one))
         .routes(routes!(overview))
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
-struct Event {
+pub struct Event {
     id: Uuid,
     org_id: Uuid,
     site_id: Uuid,
@@ -74,15 +75,7 @@ fn parse_cursor(c: &str) -> Option<(DateTime<Utc>, Uuid)> {
     ))
 }
 
-/// Sự kiện an ninh, mới nhất trước.
-#[utoipa::path(get, path = "/events", tag = "Sự kiện", params(Filter), responses((status = 200, body = EventPage), (status = 422, body = Problem)))]
-async fn list(
-    State(app): State<App>,
-    a: Actor,
-    Query(f): Query<Filter>,
-) -> ApiResult<Json<EventPage>> {
-    a.need("events.read")?;
-    let limit = f.limit.unwrap_or(50).clamp(1, 200);
+async fn query(app: &App, a: &Actor, f: Filter, limit: i64) -> ApiResult<Vec<Event>> {
     let cur = f
         .cursor
         .as_deref()
@@ -107,7 +100,7 @@ async fn list(
                 .replace('_', "\\_")
         )
     });
-    let mut data: Vec<Event> = sqlx::query_as(&format!(
+    Ok(sqlx::query_as(&format!(
         "{SQL} WHERE {} AND ($3::uuid IS NULL OR o.id = $3 OR o.parent_id = $3) AND ($4::uuid IS NULL OR e.site_id = $4)
          AND ($5::text IS NULL OR e.action = $5) AND ($6::text IS NULL OR e.category = $6) AND ($7::text IS NULL OR e.client_ip <<= $7::inet)
          AND ($8::text IS NULL OR e.uri ILIKE $8) AND ($9::uuid IS NULL OR e.id = $9) AND ($10::timestamptz IS NULL OR e.ts >= $10) AND ($11::timestamptz IS NULL OR e.ts < $11)
@@ -115,9 +108,72 @@ async fn list(
         scope("$1", "$2")
     ))
     .bind(a.org_id).bind(a.is_platform()).bind(f.org_id).bind(f.site_id).bind(f.action.filter(|s| !s.is_empty())).bind(f.category.filter(|s| !s.is_empty())).bind(ip).bind(like).bind(id).bind(f.from).bind(f.to)
-    .bind(cur.map(|c| c.0)).bind(cur.map(|c| c.1)).bind(limit + 1)
+    .bind(cur.map(|c| c.0)).bind(cur.map(|c| c.1)).bind(limit)
     .fetch_all(&app.db)
-    .await?;
+    .await?)
+}
+
+const EXPORT_MAX: i64 = 50_000;
+
+/// Xuất sự kiện khớp bộ lọc ra CSV, mới nhất trước, tối đa 50.000 dòng.
+#[utoipa::path(get, path = "/events/export", tag = "Sự kiện", params(Filter), responses((status = 200, body = String, content_type = "text/csv"), (status = 422, body = Problem)))]
+async fn export(
+    State(app): State<App>,
+    a: Actor,
+    Query(f): Query<Filter>,
+) -> ApiResult<axum::response::Response> {
+    a.need("events.read")?;
+    let limit = f.limit.unwrap_or(EXPORT_MAX).clamp(1, EXPORT_MAX);
+    let rows = query(&app, &a, f, limit).await?;
+    let mut c = super::insight::Csv::new(&[
+        "id",
+        "thoi_diem",
+        "website",
+        "ip",
+        "quoc_gia",
+        "phuong_thuc",
+        "host",
+        "uri",
+        "user_agent",
+        "xu_ly",
+        "loai",
+        "quy_tac",
+        "do_tin_cay",
+        "vi_tri",
+        "doan_khop",
+    ]);
+    for e in rows {
+        c.row(&[
+            &e.id.to_string(),
+            &e.ts.to_rfc3339(),
+            &e.site_name,
+            &e.client_ip,
+            e.country.as_deref().unwrap_or(""),
+            &e.method,
+            &e.host,
+            &e.uri,
+            &e.user_agent,
+            &e.action,
+            &e.category,
+            &e.rule_id,
+            &e.confidence.to_string(),
+            &e.location,
+            &e.evidence,
+        ]);
+    }
+    Ok(c.response("su-kien.csv"))
+}
+
+/// Sự kiện an ninh, mới nhất trước.
+#[utoipa::path(get, path = "/events", tag = "Sự kiện", params(Filter), responses((status = 200, body = EventPage), (status = 422, body = Problem)))]
+async fn list(
+    State(app): State<App>,
+    a: Actor,
+    Query(f): Query<Filter>,
+) -> ApiResult<Json<EventPage>> {
+    a.need("events.read")?;
+    let limit = f.limit.unwrap_or(50).clamp(1, 200);
+    let mut data = query(&app, &a, f, limit + 1).await?;
     let more = data.len() as i64 > limit;
     data.truncate(limit as usize);
     let next_cursor = data

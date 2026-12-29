@@ -1,5 +1,6 @@
 //! Data plane: reverse proxy kiểm tra mọi request rồi chuyển tới máy chủ gốc.
 
+mod bots;
 mod challenge;
 mod control;
 mod geo;
@@ -8,6 +9,7 @@ mod pages;
 mod proxy;
 mod runtime;
 mod telemetry;
+mod threat;
 mod tls;
 mod upstream;
 
@@ -45,6 +47,9 @@ pub struct Args {
     /// Cơ sở dữ liệu quốc gia định dạng MaxMind (.mmdb), tuỳ chọn.
     #[arg(long, env = "WAF_GEOIP_DB")]
     geoip_db: Option<PathBuf>,
+    /// Máy chủ DNS dùng để xác minh bot tìm kiếm, ví dụ 1.1.1.1:53. Mặc định theo hệ thống.
+    #[arg(long, env = "WAF_DNS_SERVER")]
+    dns_server: Option<std::net::SocketAddr>,
     #[arg(long, env = "WAF_THREADS")]
     threads: Option<usize>,
 }
@@ -63,7 +68,11 @@ fn main() -> Result<()> {
 
     let geo = geo::Geo::open(args.geoip_db.as_deref())?;
     let telemetry = Arc::new(telemetry::Telemetry::new());
-    let state = Arc::new(runtime::State::new(geo, telemetry.clone()));
+    let state = Arc::new(runtime::State::new(
+        geo,
+        telemetry.clone(),
+        bots::Bots::new(args.dns_server),
+    ));
     let control = control::Control::new(&args, state.clone(), telemetry)?;
     control.load_cache();
 

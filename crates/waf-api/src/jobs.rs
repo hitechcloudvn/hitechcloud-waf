@@ -63,6 +63,16 @@ const ALERTS: &[(&str, &str)] = &[
          WHERE w.enabled AND 'attack_spike' = ANY(w.topics) GROUP BY w.id, s.id, o.id HAVING sum(m.blocked) >= w.spike_threshold",
     ),
     (
+        // Trang bảo trì do gateway tự trả 503 nên không tính là lỗi máy chủ gốc.
+        "origin_errors",
+        "SELECT w.id, 'origin:' || s.id || ':' || to_char(date_trunc('hour', now()), 'YYYYMMDDHH24'),
+                jsonb_build_object('site_id', s.id, 'site', s.name, 'organization', o.name, 'errors_5m', sum(m.status_5xx), 'requests_5m', sum(m.requests))
+         FROM webhooks w JOIN organizations o ON o.id = w.org_id OR o.parent_id = w.org_id JOIN sites s ON s.org_id = o.id
+         JOIN stats_minute m ON m.site_id = s.id AND m.minute > now() - interval '5 minutes'
+         WHERE w.enabled AND 'origin_errors' = ANY(w.topics) AND o.status = 'active' AND NOT COALESCE((s.policy->'maintenance'->>'enabled')::boolean, false)
+         GROUP BY w.id, s.id, o.id HAVING sum(m.status_5xx) >= 20 AND sum(m.status_5xx) * 10 >= sum(m.requests) * 3",
+    ),
+    (
         "certificate_expiring",
         "SELECT w.id, 'cert:' || c.id || ':' || to_char(now(), 'IYYYIW'),
                 jsonb_build_object('certificate_id', c.id, 'domains', c.domains, 'not_after', c.not_after, 'organization', o.name)
