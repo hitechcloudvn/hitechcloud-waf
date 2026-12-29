@@ -17,6 +17,7 @@ clap = { version = "4", features = ["derive", "env"] }
 dashmap = "6"
 hex.workspace = true
 hmac.workspace = true
+flate2 = "1"
 http = "1"
 ipnet.workspace = true
 maxminddb = "0.26"
@@ -31,7 +32,6 @@ subtle.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
-url.workspace = true
 uuid.workspace = true
 waf-engine.workspace = true
 waf-types.workspace = true
