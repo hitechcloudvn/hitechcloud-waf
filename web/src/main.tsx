@@ -8,7 +8,8 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router'
 import { api, ApiError, useGet, type S } from './api'
 import { Brand, MeCtx } from './me'
-import { Activate, Login } from './pages/login'
+import { native } from './native'
+import { Activate, Login, Server } from './pages/login'
 import Overview from './pages/overview'
 import Events from './pages/events'
 import { SitePage, Sites } from './pages/sites'
@@ -17,7 +18,7 @@ import { Orgs, Plans } from './pages/business'
 import { Keys, Roles, Users } from './pages/access'
 import { Audit, Branding, Nodes, Webhooks } from './pages/ops'
 import Profile from './pages/profile'
-import { ErrorNote, Head, Loading, toast, Toasts } from './ui'
+import { Btn, ErrorNote, Head, Loading, toast, Toasts } from './ui'
 
 const client = new QueryClient({
   defaultOptions: {
@@ -111,7 +112,19 @@ function Shell({ me, b }: { me: S['Me']; b?: S['Branding'] }) {
   )
 }
 
-function Root() {
+/** Trong ứng dụng, hỏi địa chỉ máy chủ trước khi vào màn hình đăng nhập. */
+function App() {
+  const [server, set] = useState<string | null | undefined>(native ? undefined : '')
+  useEffect(() => {
+    if (native) void native('server', {}).then(set, () => set(null))
+  }, [])
+  if (server === undefined) return <Loading />
+  if (server === null) return <Server done={set} />
+  const change = native ? () => void native!('forget', {}).then(() => { client.clear(); set(null) }) : undefined
+  return <Root server={server} change={change} />
+}
+
+function Root({ server, change }: { server: string; change?: () => void }) {
   const loc = useLocation()
   const branding = useGet<S['Branding']>('/branding')
   const b = branding.data
@@ -127,8 +140,8 @@ function Root() {
     }
   }, [b])
   if (loc.pathname === '/activate') return <Activate b={b} />
-  if (q.error?.status === 401) return <Login b={b} />
-  if (q.error) return <div className="gate"><div><Brand b={b} /><ErrorNote error={q.error} /></div></div>
+  if (q.error?.status === 401) return <Login b={b} server={server} change={change} />
+  if (q.error) return <div className="gate"><div><Brand b={b} /><ErrorNote error={q.error} /><div className="row"><Btn kind="main" busy={q.isFetching} onClick={() => void q.refetch()}>Thử lại</Btn>{change && <Btn onClick={change}>Đổi máy chủ</Btn>}</div></div></div>
   if (!q.data) return <Loading />
   return <MeCtx.Provider value={q.data}><Shell me={q.data} b={b} /></MeCtx.Provider>
 }
@@ -142,7 +155,7 @@ client.getQueryCache().subscribe((e) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={client}>
-      <BrowserRouter><Root /></BrowserRouter>
+      <BrowserRouter><App /></BrowserRouter>
       <Toasts />
     </QueryClientProvider>
   </StrictMode>,

@@ -5,7 +5,7 @@
 
 Cơ sở dữ liệu phải trống. Thêm --keep để giữ các tiến trình chạy sau khi kiểm thử xong.
 """
-import base64, hashlib, http.server, json, os, re, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, http.server, json, os, re, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 
 BIN, KEEP = sys.argv[1], "--keep" in sys.argv
 TMP = tempfile.mkdtemp(prefix="hwaf-e2e-")
@@ -97,6 +97,10 @@ def synced():
 
 
 def main():
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    for port in (API, HTTP, HTTPS):
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", port)) == 0: raise SystemExit(f"Cổng {port} đang bận")
     a, b = origin(19001), origin(19002)
     aenv = {"WAF_API_LISTEN": f"127.0.0.1:{API}", "WAF_SECRET_KEY": "e2e-secret-e2e-secret-e2e-secret-00", "WAF_ADMIN_EMAIL": "admin@example.vn", "WAF_PUBLIC_URL": f"http://127.0.0.1:{API}", "WAF_EDGE_TARGETS": "edge.example.vn", "WAF_ALLOW_PRIVATE_WEBHOOKS": "true"}
     aenv.update({k: v for k, v in os.environ.items() if k.startswith("WAF_ACME")})

@@ -1,0 +1,137 @@
+name: Ứng dụng
+# Dựng bộ cài cho mọi nền tảng. Tệp tải về nằm ở mục Artifacts của lần chạy.
+on:
+  push: { tags: ["app-v*"] }
+  pull_request: { paths: ["app/**", "web/**", ".github/workflows/app.yml"] }
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: "app-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux, args: "--bundles deb,rpm,appimage" }
+          - { os: windows-latest, name: windows, args: "--bundles nsis" }
+          - { os: macos-latest, name: macos, args: "--target universal-apple-darwin --bundles app,dmg" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev rpm
+      - if: matrix.name == 'macos'
+        run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: app/src-tauri }
+      - run: npm ci
+        working-directory: web
+      - run: cargo test --locked
+        working-directory: app/src-tauri
+        env: { CARGO_PROFILE_TEST_DEBUG: "0" }
+      - run: npx --yes @tauri-apps/cli@2 build --ci ${{ matrix.args }}
+        working-directory: app/src-tauri
+        env:
+          # Ký tạm (ad-hoc) khi chưa có chứng chỉ Apple Developer.
+          APPLE_SIGNING_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY || '-' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hitechcloud-waf-${{ matrix.name }}
+          if-no-files-found: error
+          path: |
+            app/src-tauri/target/release/bundle/**/*.deb
+            app/src-tauri/target/release/bundle/**/*.rpm
+            app/src-tauri/target/release/bundle/**/*.AppImage
+            app/src-tauri/target/release/bundle/**/*-setup.exe
+            app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: app/src-tauri }
+      - run: npm ci
+        working-directory: web
+      - name: Khoá ký (nếu đã khai báo secret)
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          [ -n "$KEYSTORE" ] || exit 0
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/release.jks" "$PASSWORD" "$ALIAS" "$PASSWORD" > app/src-tauri/gen/android/keystore.properties
+      - run: npx --yes @tauri-apps/cli@2 android build --ci --apk --aab --target aarch64 armv7 x86_64
+        working-directory: app/src-tauri
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hitechcloud-waf-android
+          if-no-files-found: error
+          path: |
+            app/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+            app/src-tauri/gen/android/app/build/outputs/bundle/**/*.aab
+
+  ios:
+    # Bản chạy trên máy ảo, không cần chứng chỉ. Bản cho iPhone thật cần tài khoản Apple Developer.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: rustup target add aarch64-apple-ios-sim aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: app/src-tauri }
+      - run: npm ci
+        working-directory: web
+      - run: |
+          npx --yes @tauri-apps/cli@2 ios init --ci
+          npx --yes @tauri-apps/cli@2 ios build --ci --debug --target aarch64-sim
+          app=$(find gen/apple/build -name '*.app' -type d | head -n 1)
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/hitechcloud-waf-ios-simulator.zip"
+        working-directory: app/src-tauri
+      - uses: actions/upload-artifact@v4
+        with: { name: hitechcloud-waf-ios-simulator, if-no-files-found: error, path: "${{ runner.temp }}/hitechcloud-waf-ios-simulator.zip" }
+
+  harmony:
+    runs-on: ubuntu-24.04
+    env:
+      SDK_URL: https://repo.huaweicloud.com/openharmony/os/6.0-Release/ohos-sdk-windows_linux-public.tar.gz
+      SDK_SHA256: a315834ac133625efc912bd078f3e2b2550868d04aef1b5aa4f9679c8b3c9d8e
+      OHOS_BASE_SDK_HOME: /home/runner/ohos/sdk
+      HVIGOR_HOME: /home/runner/ohos/hvigor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - id: sdk
+        uses: actions/cache@v4
+        with: { path: /home/runner/ohos, key: ohos-6.0-hvigor-6.24.7 }
+      - if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$OHOS_BASE_SDK_HOME/20" "$HVIGOR_HOME" "$RUNNER_TEMP/sdk"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.tar.gz" "$SDK_URL"
+          echo "$SDK_SHA256  $RUNNER_TEMP/sdk.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/sdk.tar.gz" -C "$RUNNER_TEMP/sdk" linux && rm "$RUNNER_TEMP/sdk.tar.gz"
+          for z in "$RUNNER_TEMP"/sdk/linux/*.zip; do unzip -q "$z" -d "$OHOS_BASE_SDK_HOME/20"; done
+          cd "$HVIGOR_HOME"
+          echo '@ohos:registry=https://repo.harmonyos.com/npm/' > .npmrc
+          npm init -y > /dev/null && npm install @ohos/hvigor@6.24.7 @ohos/hvigor-ohos-plugin@6.24.7
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: app/harmony/build-openharmony.sh hitechcloud-waf-unsigned.hap
+      - uses: actions/upload-artifact@v4
+        with: { name: hitechcloud-waf-harmonyos, if-no-files-found: error, path: hitechcloud-waf-unsigned.hap }

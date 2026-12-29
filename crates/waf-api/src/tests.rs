@@ -672,6 +672,26 @@ async fn sessions_csrf_lockout_and_totp(db: PgPool) {
         403,
         "thiếu X-Requested-With phải bị chặn"
     );
+    // POST kèm header đổi phương thức chạy đúng nhánh PATCH và vẫn qua kiểm tra CSRF.
+    let org = t.ok("GET", "/auth/me", &t.root, Value::Null).await["org_id"].clone();
+    for (method, over, csrf, want) in [
+        ("POST", "PATCH", true, 200),
+        ("POST", "PATCH", false, 403),
+        ("POST", "DELETE", true, 405),
+        ("GET", "PATCH", true, 200),
+    ] {
+        let mut q = Request::builder()
+            .method(method)
+            .uri(format!("/api/v1/organizations/{}", org.as_str().unwrap()))
+            .header(header::COOKIE, &t.root)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-http-method-override", over);
+        if csrf {
+            q = q.header("x-requested-with", "app");
+        }
+        let r = t.r.clone().oneshot(q.body(Body::from("{}")).unwrap()).await;
+        assert_eq!(r.unwrap().status(), want, "{method} {over} {csrf}");
+    }
     // Liên kết kích hoạt chỉ dùng một lần.
     assert_eq!(
         t.status(

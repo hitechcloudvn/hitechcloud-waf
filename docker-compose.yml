@@ -1,0 +1,47 @@
+# Chạy trọn bộ trên một máy. Khi mở rộng, tách `gateway` ra các máy nhận lưu lượng.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: waf
+      POSTGRES_DB: waf
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?đặt trong .env}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, waf]
+      interval: 5s
+
+  api:
+    build: { context: ., target: api }
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://waf:${POSTGRES_PASSWORD}@db/waf
+      WAF_SECRET_KEY: ${WAF_SECRET_KEY:?đặt trong .env}
+      WAF_ADMIN_EMAIL: ${WAF_ADMIN_EMAIL:?đặt trong .env}
+      WAF_PUBLIC_URL: ${WAF_PUBLIC_URL:?đặt trong .env}
+      WAF_EDGE_TARGETS: ${WAF_EDGE_TARGETS:-}
+      WAF_TRUST_PROXY: ${WAF_TRUST_PROXY:-true}
+    # Chỉ mở nội bộ: đặt sau reverse proxy có HTTPS.
+    ports: ["127.0.0.1:8080:8080"]
+
+  gateway:
+    build: { context: ., target: gateway }
+    restart: unless-stopped
+    profiles: [gateway]
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      WAF_CONTROL_URL: ${WAF_CONTROL_URL:-http://api:8080}
+      WAF_NODE_TOKEN: ${WAF_NODE_TOKEN:-}
+    # Cho tiến trình không phải root mở cổng 80 và 443.
+    sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
+    ports: ["80:80", "443:443"]
+    volumes: [gateway:/var/lib/hitechcloud-waf]
+    stop_grace_period: 1m
+
+volumes:
+  db:
+  gateway:

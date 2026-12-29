@@ -96,7 +96,7 @@ export function Table<T extends { id: string | number }>({ cols, rows, onRow }: 
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} className={onRow ? 'click' : undefined} onClick={onRow && ((e) => { if (!(e.target as HTMLElement).closest('button,a,input,label')) onRow(r) })}>
-              {cols.map((c) => <td key={c.h} className={c.num ? 'num' : c.act ? 'act' : undefined}>{c.c(r)}</td>)}
+              {cols.map((c) => <td key={c.h} data-label={c.act ? undefined : c.h} className={c.num ? 'num' : c.act ? 'act' : undefined}>{c.c(r)}</td>)}
             </tr>
           ))}
         </tbody>

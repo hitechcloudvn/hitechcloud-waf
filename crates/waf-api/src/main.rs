@@ -15,7 +15,7 @@ mod webhook;
 
 use anyhow::{Context, Result};
 use axum::{
-    http::{header, HeaderValue, StatusCode},
+    http::{header, HeaderValue, Method, StatusCode},
     response::IntoResponse,
     routing::get,
     Router,
@@ -96,7 +96,7 @@ fn router(app: App) -> Router {
     let docs = Router::new()
         .merge(SwaggerUi::new("/docs").url("/api/openapi.json", doc))
         .layer(h(header::CONTENT_SECURITY_POLICY, "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"));
-    Router::new()
+    let all = Router::new()
         .nest("/api/v1", api.fallback(|| async { error::ApiError::NotFound }).layer(axum::middleware::map_response(error::normalize)).layer(h(header::CACHE_CONTROL, "no-store")))
         .merge(docs)
         .route("/healthz", get(health))
@@ -107,7 +107,23 @@ fn router(app: App) -> Router {
         .layer(h(header::REFERRER_POLICY, "same-origin"))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
-        .with_state(app)
+        .with_state(app);
+    // Bọc ngoài để đổi phương thức trước khi định tuyến.
+    Router::new()
+        .fallback_service(all)
+        .layer(axum::middleware::map_request(method_override))
+}
+
+/// Một số thư viện HTTP (HarmonyOS) không gửi được PATCH: nhận POST kèm `X-HTTP-Method-Override: PATCH`.
+async fn method_override(mut r: axum::extract::Request) -> axum::extract::Request {
+    if r.method() == Method::POST
+        && r.headers()
+            .get("x-http-method-override")
+            .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"PATCH"))
+    {
+        *r.method_mut() = Method::PATCH;
+    }
+    r
 }
 
 #[tokio::main]

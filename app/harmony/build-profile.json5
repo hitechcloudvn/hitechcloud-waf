@@ -1,0 +1,15 @@
+{
+  "app": {
+    // Chứng chỉ ký do AppGallery Connect cấp, thêm trong DevEco Studio (Project Structure > Signing Configs).
+    "signingConfigs": [],
+    "products": [
+      { "name": "default", "compatibleSdkVersion": "5.0.0(12)", "targetSdkVersion": "6.0.0(20)", "runtimeOS": "HarmonyOS" },
+      // Dựng được chỉ với SDK OpenHarmony công khai, dùng trong CI.
+      { "name": "openharmony", "compileSdkVersion": 20, "compatibleSdkVersion": 12, "targetSdkVersion": 20, "runtimeOS": "OpenHarmony" }
+    ],
+    "buildModeSet": [{ "name": "debug" }, { "name": "release" }]
+  },
+  "modules": [
+    { "name": "entry", "srcPath": "./entry", "targets": [{ "name": "default", "applyToProducts": ["default", "openharmony"] }] }
+  ]
+}

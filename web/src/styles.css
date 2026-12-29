@@ -27,6 +27,7 @@ h3 { font-size: 14px; font-weight: 600; }
 a { color: var(--accent); }
 code, .mono, textarea { font: 12.5px/1.55 var(--mono); }
 code { overflow-wrap: anywhere; }
+td code { overflow-wrap: normal; }
 small { font-size: 12.5px; color: var(--ink-2); font-weight: 400; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--ink-2); }
@@ -111,8 +112,8 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .error { color: var(--bad); border-left: 3px solid var(--bad); padding: 4px 0 4px 10px; }
 .note { background: var(--accent-wash); border-radius: 8px; padding: 12px 14px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; }
-.filters > * { width: auto; }
-.filters input { min-width: 200px; }
+.filters > :is(select, input):not([type=checkbox]) { width: auto; }
+.filters > input:not([type=checkbox]) { flex: 0 1 280px; min-width: 0; }
 .copy { display: flex; gap: 6px; align-items: center; background: var(--sunk); border: 1px solid var(--line); border-radius: 7px; padding: 4px 4px 4px 10px; min-width: 0; }
 .copy code { flex: 1; min-width: 0; }
 .cond { display: grid; grid-template-columns: 130px 170px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
@@ -176,7 +177,21 @@ details summary { cursor: pointer; color: var(--ink-2); font-size: 12.5px; margi
   .side { display: none; position: static; height: auto; }
   .side.open { display: flex; }
   .side nav a { padding: 11px 10px; }
-  main { padding: 18px 16px 40px; }
+  .menu { padding-top: calc(8px + env(safe-area-inset-top)); }
+  main { padding: 18px 16px calc(40px + env(safe-area-inset-bottom)); }
+  input:not([type=checkbox]), select, textarea { font-size: 16px; min-height: 42px; }
+  .filters > input:not([type=checkbox]) { flex: 1 1 55%; }
+
+  /* Bảng dữ liệu thành danh sách thẻ */
+  table:has([data-label]) :is(tbody, tr) { display: block; }
+  table:has([data-label]) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  table:has([data-label]) tr { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  table:has([data-label]) tr:last-child { border-bottom: 0; }
+  table:has([data-label]) td { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0 12px; padding: 4px 0; border: 0; text-align: left; }
+  td[data-label] > * { grid-column: 2; min-width: 0; justify-self: start; max-width: 100%; }
+  td[data-label]::before { content: attr(data-label); color: var(--ink-2); font-size: 12.5px; line-height: 21px; grid-row: 1 / span 9; }
+  table:has([data-label]) td.act { display: flex; flex-wrap: wrap; justify-content: flex-end; }
+  td[data-label] code { overflow-wrap: anywhere; }
   .btn { min-height: 40px; } .btn.small { min-height: 36px; }
   .cond, .up { grid-template-columns: 1fr 1fr; }
   .cond .name, .cond textarea, .up input:first-child { grid-column: 1 / -1; }

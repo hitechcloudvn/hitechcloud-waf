@@ -42,7 +42,7 @@ fn dechunk(mut b: &[u8]) -> Vec<u8> {
 }
 
 /// FNV-1a trên tên tệp: chia tập cố định, không phụ thuộc thứ tự.
-fn bucket(p: &PathBuf) -> u64 {
+fn bucket(p: &std::path::Path) -> u64 {
     p.file_name()
         .unwrap()
         .as_encoded_bytes()

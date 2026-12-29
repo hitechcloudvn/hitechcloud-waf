@@ -1,0 +1,47 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  rust:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: waf, POSTGRES_PASSWORD: waf, POSTGRES_DB: waf }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U waf" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://waf:waf@localhost/waf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Tài liệu API khớp với mã nguồn
+        run: |
+          cargo run -q -p waf-api -- openapi > docs/openapi.json
+          (cd web && npm ci && npm run gen && npm run build)
+          git diff --exit-code docs/openapi.json web/src/schema.d.ts
+      - run: cargo build --release --locked -p waf-api -p waf-gateway
+      - name: Kiểm thử đầu cuối
+        run: |
+          PGPASSWORD=waf psql -h localhost -U waf waf -c 'CREATE DATABASE waf_e2e'
+          DATABASE_URL=postgres://waf:waf@localhost/waf_e2e tests/e2e.py target/release
+
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with: { context: ., target: api, load: true, tags: "waf-api:ci", cache-from: type=gha, cache-to: "type=gha,mode=max" }
+      - uses: docker/build-push-action@v6
+        with: { context: ., target: gateway, load: true, tags: "waf-gateway:ci", cache-from: type=gha }
+      - run: docker run --rm waf-api:ci waf-api openapi | head -c 200

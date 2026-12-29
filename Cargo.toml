@@ -1,11 +1,13 @@
 [workspace]
 resolver = "2"
 members = ["crates/waf-types", "crates/waf-engine", "crates/waf-gateway", "crates/waf-api"]
+# Ứng dụng máy tính và điện thoại có Cargo.lock riêng.
+exclude = ["app"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.90"
 license = "LicenseRef-Proprietary"
 publish = false
 

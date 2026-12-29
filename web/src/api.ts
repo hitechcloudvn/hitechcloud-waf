@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import { native } from './native'
 import type { components } from './schema'
 import { toast } from './ui'
 
@@ -12,24 +13,29 @@ export class ApiError extends Error {
 }
 
 export async function api<T = void>(method: string, path: string, body?: unknown): Promise<T> {
-  let r: Response
+  let status: number, text: string
   try {
-    r = await fetch('/api/v1' + path, {
-      method,
-      headers: { 'X-Requested-With': 'web', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    if (native) {
+      const r = await native('request', { method, path, body: body === undefined ? null : JSON.stringify(body) })
+      ;[status, text] = [r.status, r.body]
+    } else {
+      const r = await fetch('/api/v1' + path, {
+        method,
+        headers: { 'X-Requested-With': 'web', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+      ;[status, text] = [r.status, await r.text()]
+    }
   } catch {
     throw new ApiError(0, 'network', 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.')
   }
-  const text = await r.text()
   let data: any
   try {
     data = text ? JSON.parse(text) : undefined
   } catch {
     data = undefined
   }
-  if (!r.ok) throw new ApiError(r.status, data?.code ?? 'http', data?.detail ?? `Máy chủ trả về lỗi ${r.status}`)
+  if (status < 200 || status > 299) throw new ApiError(status, data?.code ?? 'http', data?.detail ?? `Máy chủ trả về lỗi ${status}`)
   return data as T
 }
 

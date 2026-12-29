@@ -2,9 +2,35 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, useSave, type S } from '../api'
 import { Brand } from '../me'
-import { Card, Form, Text, toast } from '../ui'
+import { native } from '../native'
+import { Btn, Card, Form, Text, toast } from '../ui'
 
-export function Login({ b }: { b?: S['Branding'] }) {
+/** Chỉ dùng trong ứng dụng: chọn máy chủ quản trị. */
+export function Server({ done }: { done: (url: string) => void }) {
+  const [url, set] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const go = () => {
+    setBusy(true)
+    setError('')
+    native!('connect', { url }).then(done, (e) => setError(String(e))).finally(() => setBusy(false))
+  }
+  return (
+    <div className="gate">
+      <div>
+        <Brand />
+        <Card title="Kết nối máy chủ">
+          <Form submit="Tiếp tục" busy={busy} onSubmit={go}>
+            <Text label="Địa chỉ trang quản trị" hint="Địa chỉ bạn dùng để đăng nhập trên trình duyệt" placeholder="waf.congty.vn" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} required autoFocus value={url} set={set} />
+            {error && <p className="error" role="alert">{error}</p>}
+          </Form>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+export function Login({ b, server, change }: { b?: S['Branding']; server: string; change?: () => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [totp, setTotp] = useState('')
@@ -21,6 +47,7 @@ export function Login({ b }: { b?: S['Branding'] }) {
             {two && <Text label="Mã xác thực hai bước" hint="Mã 6 số trong ứng dụng xác thực" inputMode="numeric" autoComplete="one-time-code" autoFocus value={totp} set={setTotp} />}
           </Form>
         </Card>
+        {change && <p className="row muted">Máy chủ: {server.replace(/^https?:\/\//, '')} <Btn small kind="quiet" onClick={change}>Đổi máy chủ</Btn></p>}
         <p className="muted">Quên mật khẩu? Nhờ quản trị viên của tổ chức gửi liên kết đặt lại{b?.support_email ? `, hoặc liên hệ ${b.support_email}` : ''}.</p>
       </div>
     </div>

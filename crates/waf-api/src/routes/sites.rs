@@ -104,6 +104,9 @@ struct Site {
     updated_at: DateTime<Utc>,
 }
 
+/// `(id, tên miền, thời điểm xác minh)`
+type DomainTuple = (Uuid, String, Option<DateTime<Utc>>);
+
 #[derive(sqlx::FromRow)]
 struct Row {
     id: Uuid,
@@ -114,7 +117,7 @@ struct Row {
     upstreams: Db<Vec<Upstream>>,
     lb: String,
     policy: Db<Policy>,
-    domains: Db<Vec<(Uuid, String, Option<DateTime<Utc>>)>>,
+    domains: Db<Vec<DomainTuple>>,
     requests_24h: i64,
     blocked_24h: i64,
     created_at: DateTime<Utc>,
