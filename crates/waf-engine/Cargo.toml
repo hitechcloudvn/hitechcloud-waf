@@ -1,0 +1,20 @@
+[package]
+name = "waf-engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+ipnet.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+waf-types.workspace = true
+
+[[bin]]
+name = "waf-bench"
+path = "src/bin/bench.rs"
