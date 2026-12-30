@@ -145,3 +145,12 @@ Hai nửa lấy từ cùng một nguồn nên kết quả thực tế có thể 
 - Xuất CSV trong giao diện chỉ có trên trình duyệt.
 
 Cơ sở thiết kế và các dự án đã tham khảo: [docs/nghien-cuu.md](docs/nghien-cuu.md).
+
+## Giấy phép
+
+Apache License 2.0 kèm [Commons Clause](https://commonsclause.com/). Toàn văn trong [LICENSE](LICENSE).
+
+- **Được**: xem, dùng, sửa và chia sẻ mã nguồn, gồm cả dùng để bảo vệ website của chính bạn.
+- **Không được**: bán phần mềm này, hoặc thu phí cho sản phẩm hay dịch vụ có giá trị chủ yếu đến từ nó, như cho thuê WAF, hosting hay hỗ trợ có trả phí.
+
+Vì có điều khoản cấm bán, đây là phần mềm công khai mã nguồn, không phải mã nguồn mở theo định nghĩa của OSI. Phần tóm tắt này không thay thế nội dung trong `LICENSE`. Muốn dùng thương mại, hãy liên hệ HiTechCloud để có giấy phép riêng.

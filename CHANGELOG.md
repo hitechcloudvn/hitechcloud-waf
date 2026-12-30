@@ -1,5 +1,9 @@
 # Nhật ký thay đổi
 
+## Chưa phát hành
+
+- Giấy phép chuyển từ độc quyền sang Apache License 2.0 kèm Commons Clause: được dùng, sửa và chia sẻ, không được bán.
+
 ## 0.2.0
 
 ### Tính năng mới

@@ -19,6 +19,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
     cargo build --release --locked -p waf-api -p waf-gateway && cp target/release/waf-api target/release/waf-gateway /
 
 FROM debian:bookworm-slim AS base
+COPY LICENSE /usr/share/doc/hitechcloud-waf/LICENSE
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl libssl3 && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --home-dir /var/lib/hitechcloud-waf --create-home waf
 

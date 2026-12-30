@@ -8,7 +8,7 @@ exclude = ["app"]
 version = "0.2.0"
 edition = "2021"
 rust-version = "1.90"
-license = "LicenseRef-Proprietary"
+license = "LicenseRef-Apache-2.0-with-Commons-Clause"
 publish = false
 
 [workspace.dependencies]
