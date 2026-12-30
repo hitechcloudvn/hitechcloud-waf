@@ -45,7 +45,7 @@ jobs:
           path: |
             app/src-tauri/target/release/bundle/**/*.deb
             app/src-tauri/target/release/bundle/**/*.rpm
-            app/src-tauri/target/release/bundle/**/*.AppImage
+            app/src-tauri/target/release/bundle/appimage/*.AppImage
             app/src-tauri/target/release/bundle/**/*-setup.exe
             app/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
 
