@@ -16,6 +16,7 @@ tar -C "$here" --exclude build --exclude .hvigor --exclude oh_modules -cf - . | 
 rm -rf "$work/entry/src/main/resources/rawfile/web"
 mkdir -p "$work/entry/src/main/resources/rawfile"
 cp -r "$here/../../web/dist" "$work/entry/src/main/resources/rawfile/web"
+cp "$here/../../LICENSE" "$work/entry/src/main/resources/rawfile/LICENSE"
 # SDK công khai không khai báo loại thiết bị "phone" (chỉ có trong SDK của Huawei).
 sed -i 's/"phone"/"default"/' "$work/entry/src/main/module.json5"
 cd "$work"
