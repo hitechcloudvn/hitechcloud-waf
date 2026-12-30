@@ -4,8 +4,8 @@
     "title": "HiTechCloud WAF API",
     "description": "API quản trị WAF đa tenant.\n\n**Xác thực**: gửi khoá API qua `Authorization: Bearer hwaf_...`, hoặc dùng cookie phiên của giao diện web (khi đó mọi yêu cầu ghi cần thêm header `X-Requested-With`).\n\n**Phạm vi**: nền tảng thấy mọi tổ chức, đại lý thấy mình và khách hàng của mình, khách hàng chỉ thấy mình. Dữ liệu ngoài phạm vi luôn trả về 404.\n\n**Tệp CSV**: các đường dẫn `/export` trả về UTF-8 có BOM để mở thẳng bằng Excel.\n\n**Lỗi**: theo RFC 9457 `application/problem+json`, trường `code` ổn định để lập trình.",
     "license": {
-      "name": "LicenseRef-Proprietary",
-      "identifier": "LicenseRef-Proprietary"
+      "name": "LicenseRef-Apache-2.0-with-Commons-Clause",
+      "identifier": "LicenseRef-Apache-2.0-with-Commons-Clause"
     },
     "version": "1.0.0"
   },
