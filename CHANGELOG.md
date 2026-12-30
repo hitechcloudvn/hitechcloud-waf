@@ -1,8 +1,9 @@
 # Nhật ký thay đổi
 
-## Chưa phát hành
+## 0.2.1
 
-- Giấy phép chuyển từ độc quyền sang Apache License 2.0 kèm Commons Clause: được dùng, sửa và chia sẻ, không được bán.
+- Giấy phép chuyển từ độc quyền sang Apache License 2.0 kèm Commons Clause: được dùng, sửa và chia sẻ, không được bán. `LICENSE` có trong mọi bộ cài, gói máy chủ và image Docker.
+- Không thay đổi tính năng hay cơ sở dữ liệu so với 0.2.0.
 
 ## 0.2.0
 

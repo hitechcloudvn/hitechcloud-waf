@@ -126,7 +126,7 @@ export class Bridge {
   }
 
   private async send(server: string, token: string | null, a: RequestArg): Promise<Reply> {
-    const header: Record<string, string> = { 'x-requested-with': 'app', 'user-agent': 'HiTechCloud-WAF-App/0.2.0 (harmonyos)' };
+    const header: Record<string, string> = { 'x-requested-with': 'app', 'user-agent': 'HiTechCloud-WAF-App/0.2.1 (harmonyos)' };
     if (token) {
       header['cookie'] = `${COOKIE}=${token}`;
     }

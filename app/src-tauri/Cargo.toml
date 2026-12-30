@@ -1,9 +1,10 @@
 [package]
 name = "hitechcloud-waf-app"
 description = "Ứng dụng HiTechCloud WAF cho máy tính và điện thoại"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.85"
+license = "LicenseRef-Apache-2.0-with-Commons-Clause"
 publish = false
 
 [lib]

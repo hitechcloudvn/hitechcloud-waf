@@ -5,7 +5,7 @@ members = ["crates/waf-types", "crates/waf-engine", "crates/waf-gateway", "crate
 exclude = ["app"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.90"
 license = "LicenseRef-Apache-2.0-with-Commons-Clause"

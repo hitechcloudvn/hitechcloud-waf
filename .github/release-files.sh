@@ -28,5 +28,5 @@ fi
 take "*/hitechcloud-waf-ios-simulator.zip" "$p-ios-simulator.zip"
 take "*/hitechcloud-waf-unsigned.hap" "$p-harmonyos-unsigned.hap"
 take "*/server.tar.gz" "$p-server-linux-x86_64.tar.gz"
-cp docs/openapi.json "$out/"
+cp docs/openapi.json LICENSE "$out/"
 (cd "$out" && sha256sum -- * > SHA256SUMS)
