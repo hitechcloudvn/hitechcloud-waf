@@ -106,6 +106,14 @@ struct IpReport {
     threat_feeds: Vec<String>,
 }
 
+/// Số sự kiện, lần đầu, lần cuối, quốc gia.
+type IpSummary = (
+    i64,
+    Option<DateTime<Utc>>,
+    Option<DateTime<Utc>>,
+    Option<String>,
+);
+
 /// Hồ sơ một địa chỉ IP: lịch sử sự kiện, danh sách đang áp dụng và nguồn IP xấu.
 #[utoipa::path(get, path = "/ips/{ip}", tag = "Sự kiện", params(("ip" = String, Path)), responses((status = 200, body = IpReport), (status = 422, body = Problem)))]
 async fn ip_report(
@@ -119,12 +127,7 @@ async fn ip_report(
         .map_err(|_| bad("Địa chỉ IP không hợp lệ"))?
         .to_string();
     let w = format!("FROM events e JOIN organizations o ON o.id = e.org_id JOIN sites s ON s.id = e.site_id WHERE e.client_ip = $3::inet AND {}", scope("$1", "$2"));
-    let (events, first_seen, last_seen, country): (
-        i64,
-        Option<DateTime<Utc>>,
-        Option<DateTime<Utc>>,
-        Option<String>,
-    ) = sqlx::query_as(&format!(
+    let (events, first_seen, last_seen, country): IpSummary = sqlx::query_as(&format!(
         "SELECT count(*), min(e.ts), max(e.ts), max(e.country) {w}"
     ))
     .bind(a.org_id)

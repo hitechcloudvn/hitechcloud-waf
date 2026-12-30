@@ -27,8 +27,9 @@ jobs:
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: app/src-tauri }
-      - run: npm ci
+      - run: npm ci && npm run build
         working-directory: web
+        shell: bash
       - run: cargo test --locked
         working-directory: app/src-tauri
         env: { CARGO_PROFILE_TEST_DEBUG: "0" }
@@ -107,8 +108,10 @@ jobs:
       - run: npm ci
         working-directory: web
       - run: |
-          npx --yes @tauri-apps/cli@2 ios init --ci
-          npx --yes @tauri-apps/cli@2 ios build --ci --debug --target aarch64-sim
+          # Dự án Xcode gọi lại đúng CLI đã tạo ra nó, nên dùng bản cargo thay vì npx.
+          command -v cargo-tauri || cargo install tauri-cli --version '^2' --locked
+          cargo tauri ios init --ci
+          cargo tauri ios build --ci --debug --target aarch64-sim
           app=$(find gen/apple/build -name '*.app' -type d | head -n 1)
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/hitechcloud-waf-ios-simulator.zip"
         working-directory: app/src-tauri

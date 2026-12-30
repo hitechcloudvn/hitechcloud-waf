@@ -24,6 +24,10 @@ services:
       WAF_PUBLIC_URL: ${WAF_PUBLIC_URL:?đặt trong .env}
       WAF_EDGE_TARGETS: ${WAF_EDGE_TARGETS:-}
       WAF_TRUST_PROXY: ${WAF_TRUST_PROXY:-true}
+      # Để trống giá trị: chỉ truyền vào khi có đặt trong .env.
+      WAF_SMTP_URL:
+      WAF_SMTP_FROM:
+      WAF_OUTBOUND_PROXY:
     # Chỉ mở nội bộ: đặt sau reverse proxy có HTTPS.
     ports: ["127.0.0.1:8080:8080"]
 
@@ -36,6 +40,7 @@ services:
     environment:
       WAF_CONTROL_URL: ${WAF_CONTROL_URL:-http://api:8080}
       WAF_NODE_TOKEN: ${WAF_NODE_TOKEN:-}
+      WAF_DNS_SERVER:
     # Cho tiến trình không phải root mở cổng 80 và 443.
     sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
     ports: ["80:80", "443:443"]

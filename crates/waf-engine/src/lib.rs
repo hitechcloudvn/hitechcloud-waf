@@ -512,13 +512,15 @@ mod tests {
 
     #[test]
     fn exclusions_are_narrow() {
-        let mut p = Policy::default();
-        p.exclusions = vec![waf_types::Exclusion {
-            path: "/bai-viet/*".into(),
-            category: Some(Category::Xss),
-            location: Some("query:nd".into()),
-            note: String::new(),
-        }];
+        let mut p = Policy {
+            exclusions: vec![waf_types::Exclusion {
+                path: "/bai-viet/*".into(),
+                category: Some(Category::Xss),
+                location: Some("query:nd".into()),
+                note: String::new(),
+            }],
+            ..Default::default()
+        };
         p.validate().unwrap();
         let hit = |path: &str, query: &str| {
             inspect(
