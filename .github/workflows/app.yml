@@ -74,7 +74,9 @@ jobs:
           [ -n "$KEYSTORE" ] || exit 0
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/release.jks" "$PASSWORD" "$ALIAS" "$PASSWORD" > app/src-tauri/gen/android/keystore.properties
-      - run: npx --yes @tauri-apps/cli@2 android build --ci --apk --aab --target aarch64 armv7 x86_64
+      # Gradle gọi lại `cargo tauri` để dịch phần Rust.
+      - run: command -v cargo-tauri || cargo install tauri-cli --version '^2' --locked
+      - run: cargo tauri android build --ci --apk --aab --target aarch64 armv7 x86_64
         working-directory: app/src-tauri
       - name: Ký bằng khoá dùng một lần khi chưa có khoá phát hành
         # APK không ký thì không cài được. Bản ký tạm chỉ để thử: muốn lên bản mới phải gỡ bản cũ.
