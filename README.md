@@ -122,7 +122,7 @@ DATABASE_URL=postgres://waf:waf@localhost/waf_e2e tests/e2e.py target/release
 
 Sau khi đổi API, sinh lại `docs/openapi.json` bằng `waf-api openapi` rồi chạy `npm run gen` trong `web`. CI báo lỗi nếu quên.
 
-Phát hành: nâng `version` trong `Cargo.toml`, `app/src-tauri/Cargo.toml`, `app/harmony/AppScope/app.json5`, thêm mục vào `CHANGELOG.md`, rồi đẩy tag `vX.Y.Z`.
+Phát hành: nâng `version` trong `Cargo.toml`, `app/src-tauri/Cargo.toml`, `app/harmony/AppScope/app.json5`, thêm mục vào `CHANGELOG.md`, gộp vào nhánh mặc định. Sau đó mở **Actions**, chọn **Phát hành**, bấm **Run workflow**: GitHub kiểm thử, dựng bộ cài rồi tạo tag và bản phát hành. Đẩy tag `vX.Y.Z` bằng git cũng cho kết quả như vậy.
 
 ## Đo khả năng phát hiện
 
