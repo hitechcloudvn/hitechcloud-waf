@@ -1,9 +1,10 @@
 name: CI
 on:
-  push: { branches: [main] }
+  push: { branches: [main, "claude/**"] }
+  workflow_call:
   pull_request:
 permissions: { contents: read }
-concurrency: { group: "ci-${{ github.ref }}", cancel-in-progress: true }
+concurrency: { group: "ci-${{ github.ref }}-${{ github.event_name }}", cancel-in-progress: true }
 
 jobs:
   rust:

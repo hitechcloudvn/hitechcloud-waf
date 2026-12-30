@@ -2,7 +2,9 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useState } from 'react'
 import { api, useGet, useSave, type S } from '../api'
 import { useMe } from '../me'
-import { ago, Badge, Btn, Card, Copy, Dialog, ErrorNote, Form, Head, Loading, Table, Text } from '../ui'
+import { native } from '../native'
+import { useNotifySetting } from '../notify'
+import { ago, Badge, Btn, Card, Copy, Dialog, ErrorNote, Form, Head, Loading, Table, Text, Switch, toast } from '../ui'
 
 function Password() {
   const [cur, setCur] = useState('')
@@ -51,6 +53,12 @@ function Totp() {
   )
 }
 
+function Notice() {
+  const [on, set] = useNotifySetting()
+  const change = (v: boolean) => void set(v).catch((e: unknown) => toast(typeof e === 'string' ? e : 'Thiết bị không cho phép thông báo', true))
+  return <Card title="Thông báo trên thiết bị này"><Switch label="Báo khi có tấn công bị chặn" hint="Hoạt động khi ứng dụng đang chạy. Để nhận cảnh báo mọi lúc, hãy thêm kênh Telegram hoặc email." on={on} set={change} /></Card>
+}
+
 export default function Profile() {
   const me = useMe()
   const q = useGet<S['SessionInfo'][]>('/auth/sessions')
@@ -58,7 +66,7 @@ export default function Profile() {
   return (
     <>
       <Head title={me.name} sub={`${me.email}, ${me.role} tại ${me.org_name}`} />
-      <div className="two"><Password /><Totp /></div>
+      <div className="two"><Password /><Totp />{native && <Notice />}</div>
       <Card flush title="Phiên đăng nhập">
         <ErrorNote error={q.error ?? del.error} />
         {!q.data ? !q.error && <Loading /> : <Table<S['SessionInfo']> rows={q.data} cols={[

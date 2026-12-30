@@ -12,6 +12,8 @@ type Calls = {
   /** Quên máy chủ và phiên đăng nhập. */
   forget: [Record<string, never>, null]
   request: [{ method: string; path: string; body: string | null }, Reply]
+  /** Hiện thông báo của hệ điều hành; lần đầu sẽ xin quyền. */
+  notify: [{ title: string; body: string }, null]
   /** Mở liên kết bằng trình duyệt hoặc ứng dụng thư của thiết bị. */
   open: [{ url: string }, null]
 }

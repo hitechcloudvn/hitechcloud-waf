@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { api, qs, useGet, useSave, type Page, type S } from '../api'
 import { CATEGORY, FIELD, KIND, look, OP, RULE_ACTION } from '../labels'
 import { OrgFilter, OrgPick, SiteFilter, useCan, useFilter, useMe, useSites } from '../me'
-import { Area, Badge, Btn, Card, Confirm, day, Dialog, Empty, ErrorNote, Field, Form, Head, Loading, Num, Pager, Select, Switch, Table, Text, time, toIso } from '../ui'
+import { Area, Badge, Btn, Card, Confirm, day, Dialog, Empty, ErrorNote, Field, Form, Head, Loading, Num, Pager, Select, Switch, Table, Text, time, toast, toIso } from '../ui'
+import { IpDialog } from './events'
 
 type Rule = S['Rule']
 type Cond = S['Condition']
@@ -56,11 +57,31 @@ export function RuleForm({ draft, close, note }: { draft?: Draft; close: () => v
 
 const summary = (c: Cond) => `${look(FIELD, c.field)}${c.name ? ` ${c.name}` : ''} ${look(OP, c.op)} ${(c.values ?? []).slice(0, 2).join(', ')}${(c.values ?? []).length > 2 ? ` và ${c.values!.length - 2} giá trị khác` : ''}`
 
+function Templates({ site0, close }: { site0: string; close: () => void }) {
+  const q = useGet<S['TemplateOut'][]>('/rule-templates')
+  const [site, setSite] = useState(site0)
+  const add = useSave((k: string) => api<S['Applied']>('POST', `/sites/${site}/templates/${k}`), undefined, (r) => toast(r.rules + r.rate_limits ? `Đã thêm ${r.rules} quy tắc và ${r.rate_limits} giới hạn tần suất` : 'Website đã có sẵn bộ quy tắc này'))
+  return (
+    <Dialog wide title="Thêm bộ quy tắc có sẵn" close={close}>
+      <div className="form">
+        <Field label="Áp dụng cho website"><SiteFilter value={site} set={setSite} any="Chọn website" /></Field>
+        <ErrorNote error={q.error ?? add.error} />
+        {q.data?.map((t) => (
+          <Card key={t.key} title={t.name} sub={t.about} actions={<Btn small disabled={!site} busy={add.isPending && add.variables === t.key} onClick={() => add.mutate(t.key)}>Thêm</Btn>}>
+            <small className="muted">{[...t.rules, ...t.rate_limits].join('; ')}</small>
+          </Card>
+        ))}
+      </div>
+    </Dialog>
+  )
+}
+
 export function Rules() {
   const f = useFilter()
   const can = useCan()
   const me = useMe()
   const [edit, setEdit] = useState<Rule | 'new' | null>(null)
+  const [tpl, setTpl] = useState(false)
   const q = useGet<Page<Rule>>('/rules' + qs({ org_id: f.get('org'), site_id: f.get('site'), page: f.page }))
   const toggle = useSave((r: Rule) => api('PATCH', '/rules/' + r.id, { enabled: !r.enabled }))
   const del = useSave((id: string) => api('DELETE', '/rules/' + id), 'Đã xoá quy tắc')
@@ -68,7 +89,7 @@ export function Rules() {
   return (
     <>
       <Head title="Quy tắc" sub="Quy tắc của nền tảng chạy trước, rồi đến đại lý, rồi đến khách hàng. Quy tắc cho phép hoặc chặn đầu tiên khớp sẽ quyết định.">
-        {w && <Btn kind="main" onClick={() => setEdit('new')}>Tạo quy tắc</Btn>}
+        {w && <Btn onClick={() => setTpl(true)}>Bộ quy tắc có sẵn</Btn>}{w && <Btn kind="main" onClick={() => setEdit('new')}>Tạo quy tắc</Btn>}
       </Head>
       <div className="filters"><OrgFilter value={f.get('org')} set={(org) => f.put({ org, site: '' })} /><SiteFilter value={f.get('site')} set={(site) => f.put({ site })} org={f.get('org')} /></div>
       <ErrorNote error={q.error ?? toggle.error} />
@@ -91,6 +112,7 @@ export function Rules() {
         </Card>
       )}
       {q.data && <Pager page={q.data.page} per={q.data.per_page} total={q.data.total} go={(p) => f.put({ page: String(p) })} />}
+      {tpl && <Templates site0={f.get('site')} close={() => setTpl(false)} />}
       {edit && <RuleForm draft={edit === 'new' ? undefined : edit} close={() => setEdit(null)} />}
     </>
   )
@@ -129,6 +151,7 @@ export function Ips() {
   const me = useMe()
   const [text, setText] = useState(f.get('q'))
   const [add, setAdd] = useState(false)
+  const [ip, setIp] = useState('')
   const q = useGet<Page<S['IpEntry']>>('/ip-entries' + qs({ org_id: f.get('org'), site_id: f.get('site'), q: f.get('q'), page: f.page }))
   const del = useSave((id: string) => api('DELETE', '/ip-entries/' + id), 'Đã xoá')
   const w = can('rules.write')
@@ -146,7 +169,7 @@ export function Ips() {
         <Card flush>
           {!q.data.data.length ? <Empty title="Không có IP nào">Thêm IP văn phòng vào danh sách cho phép, hoặc chặn các IP phá hoại.</Empty> : (
             <Table<S['IpEntry']> rows={q.data.data} cols={[
-              { h: 'IP', c: (i) => <code>{i.net.replace(/\/(32|128)$/, '')}</code> },
+              { h: 'IP', c: (i) => { const v = i.net.replace(/\/(32|128)$/, ''); return v.includes('/') || !can('events.read') ? <code>{v}</code> : <button type="button" className="link" onClick={() => setIp(v)}><code>{v}</code></button> } },
               { h: 'Xử lý', c: (i) => (i.kind === 'allow' ? <Badge tone="good">Cho phép</Badge> : <Badge tone="bad">Chặn</Badge>) },
               { h: 'Áp dụng', c: (i) => <>{i.site_name ?? 'Mọi website'}{me.org_kind !== 'client' && <small>{i.org_name}</small>}</> },
               { h: 'Ghi chú', c: (i) => i.note },
@@ -157,6 +180,7 @@ export function Ips() {
         </Card>
       )}
       {q.data && <Pager page={q.data.page} per={q.data.per_page} total={q.data.total} go={(p) => f.put({ page: String(p) })} />}
+      {ip && <IpDialog ip={ip} close={() => setIp('')} />}
       {add && <IpForm close={() => setAdd(false)} />}
     </>
   )

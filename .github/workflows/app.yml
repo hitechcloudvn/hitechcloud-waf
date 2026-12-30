@@ -1,7 +1,7 @@
 name: Ứng dụng
 # Dựng bộ cài cho mọi nền tảng. Tệp tải về nằm ở mục Artifacts của lần chạy.
 on:
-  push: { tags: ["app-v*"] }
+  workflow_call:
   pull_request: { paths: ["app/**", "web/**", ".github/workflows/app.yml"] }
   workflow_dispatch:
 permissions: { contents: read }
@@ -75,6 +75,17 @@ jobs:
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/release.jks" "$PASSWORD" "$ALIAS" "$PASSWORD" > app/src-tauri/gen/android/keystore.properties
       - run: npx --yes @tauri-apps/cli@2 android build --ci --apk --aab --target aarch64 armv7 x86_64
         working-directory: app/src-tauri
+      - name: Ký bằng khoá dùng một lần khi chưa có khoá phát hành
+        # APK không ký thì không cài được. Bản ký tạm chỉ để thử: muốn lên bản mới phải gỡ bản cũ.
+        run: |
+          [ ! -f app/src-tauri/gen/android/keystore.properties ] || exit 0
+          pass=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/tmp.jks" -storepass "$pass" -keypass "$pass" -alias tmp -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=HiTechCloud WAF test"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          cd app/src-tauri/gen/android/app/build/outputs/apk/universal/release
+          "$tools/zipalign" -p 4 app-universal-release-unsigned.apk aligned.apk
+          "$tools/apksigner" sign --ks "$RUNNER_TEMP/tmp.jks" --ks-pass "pass:$pass" --out hitechcloud-waf-android-ky-thu.apk aligned.apk
+          rm -f app-universal-release-unsigned.apk aligned.apk
       - uses: actions/upload-artifact@v4
         with:
           name: hitechcloud-waf-android

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_notification::{NotificationExt, PermissionState};
 use tauri_plugin_opener::OpenerExt;
 use url::{Host, Url};
 
@@ -160,6 +161,20 @@ fn open(app: AppHandle, shell: State<'_, Shell>, url: String) -> Result<(), Stri
     app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn notify(app: AppHandle, title: String, body: String) -> Result<(), String> {
+    let n = app.notification();
+    let mut p = n.permission_state().map_err(|e| e.to_string())?;
+    if matches!(p, PermissionState::Prompt | PermissionState::PromptWithRationale) {
+        p = n.request_permission().map_err(|e| e.to_string())?;
+    }
+    if p != PermissionState::Granted {
+        return Err("Thiết bị đang tắt thông báo của ứng dụng này".into());
+    }
+    let clip = |s: String| s.chars().take(300).collect::<String>();
+    n.builder().title(clip(title)).body(clip(body)).show().map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut b = tauri::Builder::default();
@@ -174,7 +189,7 @@ pub fn run() {
             }))
             .plugin(tauri_plugin_window_state::Builder::default().build());
     }
-    b = b.plugin(tauri_plugin_opener::init());
+    b = b.plugin(tauri_plugin_opener::init()).plugin(tauri_plugin_notification::init());
     b.setup(|app| {
         let mut s = store::load(app.handle());
         if s.server.is_none() {
@@ -189,7 +204,7 @@ pub fn run() {
         app.manage(Shell { http, session: Mutex::new(s) });
         Ok(())
     })
-    .invoke_handler(tauri::generate_handler![server, connect, forget, request, open])
+    .invoke_handler(tauri::generate_handler![server, connect, forget, request, notify, open])
     .run(tauri::generate_context!())
     .expect("không khởi động được ứng dụng");
 }

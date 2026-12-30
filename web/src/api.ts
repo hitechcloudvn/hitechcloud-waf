@@ -39,6 +39,20 @@ export async function api<T = void>(method: string, path: string, body?: unknown
   return data as T
 }
 
+/** Tải tệp CSV. Ứng dụng gốc không có thư mục tải về nên chỉ dùng trong trình duyệt. */
+export async function download(path: string, name: string) {
+  const r = await fetch('/api/v1' + path, { headers: { 'X-Requested-With': 'web' } }).catch(() => null)
+  if (!r?.ok) {
+    const p = await r?.json().catch(() => null)
+    throw new ApiError(r?.status ?? 0, p?.code ?? 'network', p?.detail ?? 'Không tải được tệp. Kiểm tra mạng rồi thử lại.')
+  }
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(await r.blob())
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000)
+}
+
 /** Ghép query string, bỏ các giá trị trống. */
 export function qs(o: Record<string, string | number | null | undefined>) {
   const p = new URLSearchParams()
