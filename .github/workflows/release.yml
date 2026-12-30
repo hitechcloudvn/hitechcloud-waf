@@ -1,0 +1,53 @@
+name: Phát hành
+# Đẩy tag vX.Y.Z: kiểm thử, dựng mọi bộ cài rồi tạo bản phát hành trên GitHub.
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+  apps:
+    uses: ./.github/workflows/app.yml
+    secrets: inherit
+
+  server:
+    # Dựng trên bản Ubuntu cũ để chạy được với glibc từ 2.35 trở lên.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: web/package-lock.json }
+      - uses: Swatinem/rust-cache@v2
+      - name: Phiên bản trong mã nguồn khớp với tag
+        run: |
+          v=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "Cargo.toml là $v, tag là $GITHUB_REF_NAME" >&2; exit 1; }
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: cargo build --release --locked -p waf-api -p waf-gateway
+      - run: |
+          d="hitechcloud-waf-server-$GITHUB_REF_NAME-linux-x86_64"
+          mkdir -p "$d/web"
+          cp target/release/waf-api target/release/waf-gateway README.md CHANGELOG.md docs/openapi.json "$d/"
+          cp -r web/dist "$d/web/dist"
+          tar -czf "$d.tar.gz" "$d"
+      - uses: actions/upload-artifact@v4
+        with: { name: server, if-no-files-found: error, path: "hitechcloud-waf-server-*.tar.gz" }
+
+  publish:
+    needs: [ci, apps, server]
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: in }
+      - run: |
+          mkdir out && find in -type f -exec cp -n {} out/ \;
+          cp docs/openapi.json out/
+          (cd out && sha256sum -- * > SHA256SUMS && ls -l)
+          v=${GITHUB_REF_NAME#v}
+          awk -v v="## $v" 'index($0, v) == 1 {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" out/* --verify-tag --title "HiTechCloud WAF $v" --notes-file notes.md

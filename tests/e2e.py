@@ -5,7 +5,7 @@
 
 Cơ sở dữ liệu phải trống. Thêm --keep để giữ các tiến trình chạy sau khi kiểm thử xong.
 """
-import base64, hashlib, http.server, json, os, re, signal, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, http.server, ipaddress, json, os, re, signal, socket, socketserver, struct, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 
 BIN, KEEP = sys.argv[1], "--keep" in sys.argv
 TMP = tempfile.mkdtemp(prefix="hwaf-e2e-")
@@ -44,6 +44,56 @@ def origin(port):
     s = Server(("127.0.0.1", port), Origin)
     threading.Thread(target=s.serve_forever, daemon=True).start()
     return s
+
+
+class Dns(socketserver.BaseRequestHandler):
+    """Chỉ biết một bot thật: 66.249.66.1 <-> crawl-66-249-66-1.googlebot.com."""
+    def handle(self):
+        q, sock = self.request
+        labels, i = [], 12
+        while q[i]:
+            labels.append(q[i + 1:i + 1 + q[i]].decode().lower()); i += q[i] + 1
+        name, qtype, end = ".".join(labels), struct.unpack(">H", q[i + 1:i + 3])[0], i + 5
+        bot = "crawl-66-249-66-1.googlebot.com"
+        data = None
+        if qtype == 12 and name == "1.66.249.66.in-addr.arpa":
+            data = b"".join(bytes([len(l)]) + l.encode() for l in bot.split(".")) + b"\0"
+        elif qtype == 1 and name == bot: data = ipaddress.ip_address("66.249.66.1").packed
+        known = data or name == bot
+        head = q[:2] + (b"\x81\x80" if known else b"\x81\x83") + struct.pack(">HHHH", 1, bool(data), 0, 0)
+        ans = b"\xc0\x0c" + struct.pack(">HHIH", qtype, 1, 60, len(data)) + data if data else b""
+        sock.sendto(head + q[12:end] + ans, self.client_address)
+
+
+class Smtp(socketserver.StreamRequestHandler):
+    def handle(self):
+        say = lambda t: self.wfile.write(t + b"\r\n")
+        say(b"220 e2e"); data = False; buf = b""
+        for line in self.rfile:
+            if data:
+                if line == b".\r\n": data = False; mails.append(buf); say(b"250 ok")
+                else: buf += line
+            elif line[:4].upper() == b"DATA": data, buf = True, b""; say(b"354 go")
+            elif line[:4].upper() == b"QUIT": say(b"221 bye"); return
+            else: say(b"250 ok")
+
+
+class Sink(http.server.BaseHTTPRequestHandler):
+    """Vừa là nguồn IP xấu, vừa là nơi nhận webhook."""
+    def do_GET(self):
+        self.send_response(200); self.end_headers(); self.wfile.write(b"; nguon thu\n45.9.0.0/16 ; S1\n0.0.0.0/0\n127.0.0.0/8\n")
+
+    def do_POST(self):
+        hooks.append((self.path, dict(self.headers), json.loads(self.rfile.read(int(self.headers["content-length"])))))
+        self.send_response(200); self.end_headers()
+    log_message = lambda *a: None
+
+
+mails, hooks = [], []
+
+
+def serve(s):
+    threading.Thread(target=s.serve_forever, daemon=True).start()
 
 
 def start(name, env):
@@ -102,7 +152,8 @@ def main():
         with socket.socket() as s:
             if s.connect_ex(("127.0.0.1", port)) == 0: raise SystemExit(f"Cổng {port} đang bận")
     a, b = origin(19001), origin(19002)
-    aenv = {"WAF_API_LISTEN": f"127.0.0.1:{API}", "WAF_SECRET_KEY": "e2e-secret-e2e-secret-e2e-secret-00", "WAF_ADMIN_EMAIL": "admin@example.vn", "WAF_PUBLIC_URL": f"http://127.0.0.1:{API}", "WAF_EDGE_TARGETS": "edge.example.vn", "WAF_ALLOW_PRIVATE_WEBHOOKS": "true"}
+    aenv = {"WAF_API_LISTEN": f"127.0.0.1:{API}", "WAF_SECRET_KEY": "e2e-secret-e2e-secret-e2e-secret-00", "WAF_ADMIN_EMAIL": "admin@example.vn", "WAF_PUBLIC_URL": f"http://127.0.0.1:{API}", "WAF_EDGE_TARGETS": "edge.example.vn", "WAF_ALLOW_PRIVATE_WEBHOOKS": "true", "WAF_SMTP_URL": "smtp://127.0.0.1:19025", "WAF_SMTP_FROM": "HiTechCloud WAF <waf@example.vn>"}
+    serve(socketserver.ThreadingUDPServer(("127.0.0.1", 19053), Dns)); serve(socketserver.ThreadingTCPServer(("127.0.0.1", 19025), Smtp)); serve(Server(("127.0.0.1", 19080), Sink))
     aenv.update({k: v for k, v in os.environ.items() if k.startswith("WAF_ACME")})
     cp = start("waf-api", aenv)
     link = until(lambda: re.search(r"/activate#(\S+)", re.sub(r"\x1b\[[0-9;]*m", "", open(f"{TMP}/waf-api.log").read())))
@@ -114,7 +165,7 @@ def main():
     me = api("GET", "/auth/me")
     api("PATCH", f"/organizations/{me['org_id']}", {"allow_private_upstream": True})
     token = api("POST", "/nodes", {"name": "e2e-1", "region": "local"})["token"]
-    genv = {"WAF_CONTROL_URL": f"http://127.0.0.1:{API}", "WAF_NODE_TOKEN": token, "WAF_HTTP_LISTEN": f"127.0.0.1:{HTTP}", "WAF_HTTPS_LISTEN": f"127.0.0.1:{HTTPS}", "WAF_CACHE_FILE": f"{TMP}/snapshot.bin", "WAF_THREADS": "2"}
+    genv = {"WAF_CONTROL_URL": f"http://127.0.0.1:{API}", "WAF_NODE_TOKEN": token, "WAF_HTTP_LISTEN": f"127.0.0.1:{HTTP}", "WAF_HTTPS_LISTEN": f"127.0.0.1:{HTTPS}", "WAF_CACHE_FILE": f"{TMP}/snapshot.bin", "WAF_THREADS": "2", "WAF_DNS_SERVER": "127.0.0.1:19053"}
     gw = start("waf-gateway", genv)
 
     def site(domain, policy=None, ups=None):
@@ -202,6 +253,52 @@ def main():
         if ck:
             check("có cookie thì vào được", curl("attack.test", "/", "198.51.100.5", "-b", ck[1])[0] == 200)
             check("cookie không dùng được từ IP khác", curl("attack.test", "/", "198.51.100.6", "-b", ck[1])[0] != 200)
+
+    print("Bot, nguồn IP xấu, ngoại lệ, bảo trì")
+    ri = {"real_ip": {"header": "X-Test-IP", "trusted_proxies": ["127.0.0.0/8"]}}
+    feed = api("POST", "/threat-feeds", {"name": "thử", "url": "http://127.0.0.1:19080/drop.txt"})
+    feed = api("POST", f"/threat-feeds/{feed['id']}/refresh")
+    check("tải nguồn IP xấu, bỏ dải nguy hiểm", feed["entries"] == 1 and not feed["last_error"], feed)
+    adv = {**ri, "under_attack": True, "threat_intel": True, "bots": {"ai_crawlers": "block", "verify_search_bots": True}, "block_page": {"title": "Cửa hàng tạm dừng", "contact": "<b>hotro</b>"}}
+    new = site("new.test", adv); synced()
+    ua = lambda host, ip, agent, path="/": curl(host, path, ip, "-A", agent)
+    G = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
+    c, body, *_ = ua("new.test", "45.9.1.2", "Mozilla/5.0")
+    check("chặn IP trong nguồn xấu, trang chặn riêng đã thoát HTML", c == 403 and "Cửa hàng tạm dừng".encode() in body and b"<b>" not in body, (c, body[-300:]))
+    c, body, *_ = ua("new.test", "198.51.100.150", "Mozilla/5.0; GPTBot/1.2")
+    check("chặn bot AI", c == 403 and "Mã sự kiện".encode() in body, c)
+    check("Googlebot thật qua được chế độ khẩn cấp", ua("new.test", "66.249.66.1", G)[0] == 200)
+    check("Googlebot thật vẫn bị kiểm tra tấn công", ua("new.test", "66.249.66.1", G, "/.git/config")[0] == 403)
+    c, body, *_ = ua("new.test", "198.51.100.151", G)
+    check("Googlebot giả bị chặn", c == 403 and b"data-p=" not in body, c)
+    bad = "/bai-viet/sua?nd=%3Cscript%3Ealert(1)%3C/script%3E"
+    c, body, *_ = curl("shop.test", bad, "198.51.100.152")
+    eid = re.search(r"<code>([0-9a-f-]{36})</code>", body.decode())[1]
+    ev = until(lambda: api("GET", f"/events/{eid}", status=True) == 200)
+    api("POST", f"/events/{eid}/exception", {"note": "e2e"}); synced()
+    check("ngoại lệ từ sự kiện cho qua đúng chỗ", ev and curl("shop.test", bad, "198.51.100.153")[0] == 200)
+    check("ngoại lệ không lan sang đường dẫn khác", [curl("shop.test", bad.replace("/bai-viet/sua", p), "198.51.100.154")[0] for p in ("/khac", "/bai-viet/sua/../../khac")] == [403] * 2)
+    r = api("POST", f"/sites/{new}/templates/wordpress"); r2 = api("POST", f"/sites/{new}/templates/wordpress")
+    check("bộ quy tắc có sẵn không tạo trùng", r["rules"] == 3 and r2 == {"rules": 0, "rate_limits": 0, "skipped": 4}, (r, r2))
+    api("POST", "/ip-entries", {"site_id": new, "kind": "allow", "nets": ["203.0.113.60"]})
+    api("PATCH", f"/sites/{new}", {"policy": {**ri, "maintenance": {"enabled": True, "message": "Quay lại lúc 9 giờ"}}}); synced()
+    c, body, *_ = curl("new.test", "/", "198.51.100.155")
+    check("trang bảo trì", c == 503 and "Quay lại lúc 9 giờ".encode() in body, c)
+    check("IP cho phép vào được khi bảo trì", curl("new.test", "/", "203.0.113.60")[0] == 200)
+
+    print("Kênh cảnh báo và báo cáo")
+    for kind, extra in {"json": {}, "slack": {}, "telegram": {"url": "http://127.0.0.1:19080/bot1:x/sendMessage", "target": "-100"}, "email": {"target": "admin@example.vn"}}.items():
+        h = api("POST", "/webhooks", {"name": kind, "kind": kind, "url": f"http://127.0.0.1:19080/{kind}", "topics": ["attack_spike"], **extra})
+        t = api("POST", f"/webhooks/{h['id']}/test")
+        check(f"gửi thử qua {kind}", t["ok"], t)
+        api("DELETE", f"/webhooks/{h['id']}")
+    got = {p: (h, b) for p, h, b in hooks}
+    check("webhook JSON có chữ ký, Telegram có chat_id", "X-HWAF-Signature" in {k.replace("Hwaf", "HWAF").title().replace("X-Hwaf", "X-HWAF") for k in got["/json"][0]} and got["/bot1:x/sendMessage"][1]["chat_id"] == "-100", got)
+    check("thư cảnh báo tới nơi", len(mails) == 1 and b"To: admin@example.vn" in mails[0], mails)
+    csv = api.opener.open(urllib.request.Request(f"http://127.0.0.1:{API}/api/v1/events/export?category=xss", headers={"Cookie": api.cookie})).read().decode("utf-8-sig")
+    check("xuất sự kiện CSV", csv.startswith('"id"') and "/bai-viet/sua" in csv, csv[:300])
+    use = until(lambda: (u := api("GET", "/reports/usage")["data"]) and u[0]["requests"] > 40 and u)
+    check("báo cáo mức sử dụng", bool(use), use)
 
     print("HTTPS")
     subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout", f"{TMP}/k.pem", "-out", f"{TMP}/c.pem", "-days", "60", "-subj", "/O=E2E/CN=shop.test", "-addext", "subjectAltName=DNS:shop.test"], check=True, capture_output=True)

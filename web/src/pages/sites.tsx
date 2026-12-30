@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router'
 import { api, qs, useGet, useSave, type Page, type S } from '../api'
-import { CATEGORY, MODE, SENS } from '../labels'
+import { BOT_ACTION, CATEGORY, MODE, SENS } from '../labels'
 import { OrgFilter, OrgPick, useCan, useFilter, useMe, useMeta } from '../me'
 import { ago, Area, Badge, Btn, Card, Checks, Confirm, Copy, Dialog, Empty, ErrorNote, Form, Head, Loading, num, Num, Pager, Select, Switch, Table, Text, type Opt } from '../ui'
 
@@ -91,7 +91,7 @@ export function Sites() {
 }
 
 /* ---------- Trang chi tiết ---------- */
-const TABS: [string, string, string?][] = [['', 'Tên miền và DNS'], ['bao-ve', 'Mức bảo vệ'], ['may-chu', 'Máy chủ gốc'], ['tan-suat', 'Giới hạn tần suất', 'rules.read'], ['cai-dat', 'Cài đặt', 'sites.write']]
+const TABS: [string, string, string?][] = [['', 'Tên miền và DNS'], ['bao-ve', 'Mức bảo vệ'], ['may-chu', 'Máy chủ gốc'], ['thong-bao', 'Bảo trì và trang chặn'], ['tan-suat', 'Giới hạn tần suất', 'rules.read'], ['cai-dat', 'Cài đặt', 'sites.write']]
 
 export function SitePage() {
   const { id, tab = '' } = useParams()
@@ -111,6 +111,7 @@ export function SitePage() {
       {tab === '' && <Domains s={s} />}
       {tab === 'bao-ve' && <Protection key={s.updated_at} s={s} />}
       {tab === 'may-chu' && <Origin key={s.updated_at} s={s} />}
+      {tab === 'thong-bao' && <Notices key={s.updated_at} s={s} />}
       {tab === 'tan-suat' && <Limits s={s} />}
       {tab === 'cai-dat' && can('sites.write') && <Settings key={s.updated_at} s={s} />}
     </>
@@ -203,6 +204,26 @@ function Protection({ s }: { s: Site }) {
             </div>}
           </div>
         </Card>
+        <Card title="Bot và dữ liệu IP xấu">
+          <div className="form">
+            <div className="cols">
+              <Select label="Bot thu thập dữ liệu cho AI" hint="GPTBot, ClaudeBot, Bytespider, CCBot và các bot tương tự" value={p.bots.ai_crawlers} set={(v) => put({ bots: { ...p.bots, ai_crawlers: v as S['BotAction'] } })} opts={BOT_ACTION} />
+              <Select label="Bot SEO và sao chép nội dung" hint="AhrefsBot, SemrushBot, MJ12bot, HTTrack và các bot tương tự" value={p.bots.scrapers} set={(v) => put({ bots: { ...p.bots, scrapers: v as S['BotAction'] } })} opts={BOT_ACTION} />
+            </div>
+            <Switch label="Xác minh bot tìm kiếm" hint="Googlebot, Bingbot, Applebot, YandexBot và Baiduspider thật được miễn bước kiểm tra trình duyệt; bot giả danh bị chặn." on={p.bots.verify_search_bots} set={(v) => put({ bots: { ...p.bots, verify_search_bots: v } })} />
+            <Switch label="Chặn IP trong nguồn dữ liệu xấu" hint="Danh sách do quản trị nền tảng chọn và tự cập nhật. IP trong danh sách cho phép của bạn vẫn được vào." on={p.threat_intel} set={(v) => put({ threat_intel: v })} />
+          </div>
+        </Card>
+        <Card title="Ngoại lệ báo nhầm" sub="Tạo từ chi tiết sự kiện. Bấm lưu sau khi xoá.">
+          {!p.exclusions.length ? <p className="muted">Chưa có ngoại lệ nào.</p> : (
+            <Table<S['Exclusion'] & { id: number }> rows={p.exclusions.map((e, id) => ({ ...e, id }))} cols={[
+              { h: 'Đường dẫn', c: (e) => <><code>{e.path}</code>{e.note && <small>{e.note}</small>}</> },
+              { h: 'Bỏ qua', c: (e) => (e.category ? CATEGORY[e.category] ?? e.category : 'Mọi loại tấn công') },
+              { h: 'Vị trí', c: (e) => (e.location ? <code>{e.location}</code> : 'Mọi vị trí') },
+              ...(w ? [{ h: 'Thao tác', act: true, c: (e: { id: number }) => <Btn small kind="quiet" onClick={() => put({ exclusions: p.exclusions.filter((_, i) => i !== e.id) })}>Xoá</Btn> }] : []),
+            ]} />
+          )}
+        </Card>
         <Card title="Quốc gia">
           <div className="cols">
             <Select label="Lọc theo quốc gia" value={p.geo.mode} set={(v) => put({ geo: { ...p.geo, mode: v as S['GeoMode'] } })} opts={[['off', 'Không lọc'], ['deny', 'Chặn các nước trong danh sách'], ['allow', 'Chỉ cho phép các nước trong danh sách']]} />
@@ -224,6 +245,32 @@ function Protection({ s }: { s: Site }) {
             </div>
             {p.real_ip.header && <Area label="Dải IP của CDN được tin cậy" hint="Mỗi dòng một dải CIDR. Header chỉ được dùng khi kết nối đến từ các dải này." required value={proxies} set={setProxies} />}
             <Switch label="Cho qua luồng gRPC không kiểm tra nội dung" on={p.grpc_passthrough} set={(v) => put({ grpc_passthrough: v })} />
+          </div>
+        </Card>
+      </fieldset>
+    </Form>
+  )
+}
+
+function Notices({ s }: { s: Site }) {
+  const can = useCan()
+  const [m, setM] = useState(s.policy.maintenance)
+  const [b, setB] = useState(s.policy.block_page)
+  const save = usePatch(s, 'Đã lưu. Gateway áp dụng trong vài giây')
+  return (
+    <Form submit="Lưu nội dung" busy={save.isPending} error={save.error} onSubmit={() => save.mutate({ policy: { ...s.policy, maintenance: m, block_page: b } } as S['EditSite'])}>
+      <fieldset disabled={!can('sites.write')} className="stack">
+        <Card title="Bảo trì">
+          <div className="form">
+            <Switch label="Bật trang bảo trì" hint="Mọi khách thấy trang bảo trì (mã 503), trừ IP trong danh sách cho phép. Dùng khi nâng cấp máy chủ gốc." on={m.enabled} set={(enabled) => setM({ ...m, enabled })} />
+            <Area label="Lời nhắn" hint="Bỏ trống để dùng nội dung mặc định" maxLength={1000} value={m.message} set={(message) => setM({ ...m, message })} />
+          </div>
+        </Card>
+        <Card title="Trang chặn" sub="Nội dung khách thấy khi request bị chặn. Mã sự kiện luôn được hiển thị.">
+          <div className="form">
+            <Text label="Tiêu đề" placeholder="Yêu cầu đã bị chặn" maxLength={120} value={b.title} set={(title) => setB({ ...b, title })} />
+            <Area label="Nội dung" maxLength={1000} value={b.message} set={(message) => setB({ ...b, message })} />
+            <Text label="Liên hệ hỗ trợ" placeholder="hotro@example.vn, 1900 0000" maxLength={200} value={b.contact} set={(contact) => setB({ ...b, contact })} />
           </div>
         </Card>
       </fieldset>

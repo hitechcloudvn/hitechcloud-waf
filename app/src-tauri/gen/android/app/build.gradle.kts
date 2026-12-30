@@ -7,12 +7,9 @@ plugins {
     id("rust")
 }
 
-val tauriProperties = Properties().apply {
-    val propFile = file("tauri.properties")
-    if (propFile.exists()) {
-        propFile.inputStream().use { load(it) }
-    }
-}
+// Lấy phiên bản từ Cargo.toml: 1.2.3 thành mã 1002003. Mã phải tăng thì Android mới cho nâng cấp.
+val appVersion = Regex("(?m)^version = \"(\\d+)\\.(\\d+)\\.(\\d+)")
+    .find(rootProject.file("../../Cargo.toml").readText())!!.groupValues.drop(1).map { it.toInt() }
 
 // Khoá ký bản phát hành: tạo gen/android/keystore.properties (không đưa vào git) gồm
 // storeFile, storePassword, keyAlias, keyPassword. Không có tệp này thì bản release chưa ký.
@@ -41,8 +38,8 @@ android {
         applicationId = "vn.hitechcloud.waf"
         minSdk = 26
         targetSdk = 37
-        versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
-        versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+        versionCode = appVersion[0] * 1_000_000 + appVersion[1] * 1_000 + appVersion[2]
+        versionName = appVersion.joinToString(".")
     }
     buildTypes {
         getByName("debug") {

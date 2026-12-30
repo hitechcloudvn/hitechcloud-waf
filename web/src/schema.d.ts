@@ -329,6 +329,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Xuất sự kiện khớp bộ lọc ra CSV, mới nhất trước, tối đa 50.000 dòng. */
+        get: operations["export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/events/{id}": {
         parameters: {
             query?: never;
@@ -340,6 +357,23 @@ export interface paths {
         get: operations["get_one"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{id}/exception": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tạo ngoại lệ hẹp từ một sự kiện báo nhầm: cùng đường dẫn, cùng nhóm tấn công, cùng vị trí. */
+        post: operations["make_exception"];
         delete?: never;
         options?: never;
         head?: never;
@@ -376,6 +410,23 @@ export interface paths {
         post?: never;
         /** Xoá một mục IP. */
         delete: operations["remove_ip"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ips/{ip}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hồ sơ một địa chỉ IP: lịch sử sự kiện, danh sách đang áp dụng và nguồn IP xấu. */
+        get: operations["ip_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -506,6 +557,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mức sử dụng theo tháng của từng tổ chức trong phạm vi, dùng để tính cước. */
+        get: operations["usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/usage/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Báo cáo mức sử dụng dạng CSV. */
+        get: operations["export_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/roles": {
         parameters: {
             query?: never;
@@ -537,6 +622,23 @@ export interface paths {
         post?: never;
         /** Xoá vai trò riêng chưa có người dùng. */
         delete: operations["remove_role"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rule-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bộ quy tắc dựng sẵn. */
+        get: operations["list_templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -702,6 +804,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sites/{id}/templates/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thêm bộ quy tắc dựng sẵn vào website. Gọi lại nhiều lần không tạo trùng. */
+        post: operations["apply_template"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stats/overview": {
         parameters: {
             query?: never;
@@ -713,6 +832,59 @@ export interface paths {
         get: operations["overview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threat-feeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Danh sách nguồn IP xấu. */
+        get: operations["list"];
+        put?: never;
+        /** Thêm nguồn IP xấu và tải ngay trong nền. */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threat-feeds/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Cập nhật nguồn. Đổi URL sẽ xoá dữ liệu cũ và tải lại. */
+        put: operations["update"];
+        post?: never;
+        /** Xoá nguồn; các IP của nguồn này ngừng bị chặn. */
+        delete: operations["remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threat-feeds/{id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tải lại ngay và chờ kết quả. Lỗi tải nằm ở `last_error`, dữ liệu cũ vẫn được giữ. */
+        post: operations["refresh"];
         delete?: never;
         options?: never;
         head?: never;
@@ -886,6 +1058,17 @@ export interface components {
             /** @description Phần đầu của khoá để nhận biết. */
             prefix: string;
         };
+        Applied: {
+            /** Format: int64 */
+            rate_limits: number;
+            /** Format: int64 */
+            rules: number;
+            /**
+             * Format: int64
+             * @description Mục bỏ qua vì website đã có mục cùng tên.
+             */
+            skipped: number;
+        };
         Audit: {
             /** @example site.update */
             action: string;
@@ -919,6 +1102,34 @@ export interface components {
              */
             window_secs: number;
         };
+        /** @description Nội dung trang chặn. Chỉ nhận văn bản, HTML được hiển thị như chữ thường. */
+        BlockPage: {
+            /**
+             * @description Email, số điện thoại hoặc kênh hỗ trợ.
+             * @default
+             */
+            contact: string;
+            /** @default  */
+            message: string;
+            /** @default  */
+            title: string;
+        };
+        /**
+         * @description Cách xử lý một nhóm bot.
+         * @enum {string}
+         */
+        BotAction: "allow" | "log" | "block";
+        BotPolicy: {
+            /** @default allow */
+            ai_crawlers: components["schemas"]["BotAction"];
+            /** @default allow */
+            scrapers: components["schemas"]["BotAction"];
+            /**
+             * @description Xác minh bot tìm kiếm bằng DNS ngược: bot thật được miễn thử thách, bot giả danh bị chặn.
+             * @default false
+             */
+            verify_search_bots: boolean;
+        };
         Branding: {
             /**
              * @description Màu nhấn dạng `#rrggbb`.
@@ -935,6 +1146,8 @@ export interface components {
             /** @default  */
             support_email: string;
         };
+        /** @enum {string} */
+        Category: "sqli" | "xss" | "command_injection" | "path_traversal" | "code_injection" | "ssti" | "ssrf" | "xxe" | "nosql_injection" | "crlf_injection" | "malicious_upload" | "sensitive_file" | "scanner" | "protocol_violation";
         Cert: {
             /** Format: date-time */
             created_at: string;
@@ -1051,9 +1264,42 @@ export interface components {
             data: components["schemas"]["Event"][];
             next_cursor?: string | null;
         };
+        ExceptionInput: {
+            /** @description Bỏ qua ở mọi vị trí trong request thay vì chỉ vị trí đã báo. */
+            any_location?: boolean;
+            note?: string;
+            /** @description Đường dẫn áp dụng; mặc định là đúng đường dẫn của sự kiện. Có thể dùng `*` ở cuối. */
+            path?: string | null;
+        };
+        /** @description Bỏ qua kết quả của engine tại một vị trí đã xác nhận báo nhầm. */
+        Exclusion: {
+            category?: null | components["schemas"]["Category"];
+            /** @description Vị trí như trong sự kiện, ví dụ `body:noi_dung`. Bỏ trống là mọi vị trí. */
+            location?: string | null;
+            note?: string;
+            /**
+             * @description Đường dẫn chính xác, hoặc tiền tố nếu kết thúc bằng `*`.
+             * @example /admin/bai-viet/*
+             */
+            path: string;
+        };
         Feature: {
             key: string;
             label: string;
+        };
+        FeedInput: {
+            enabled?: boolean;
+            name: string;
+            /**
+             * Format: int32
+             * @description 1-168 giờ.
+             */
+            refresh_hours?: number;
+            /**
+             * @description Tệp văn bản mỗi dòng một IP/CIDR, hoặc JSON mỗi dòng có trường `cidr` như Spamhaus DROP.
+             * @example https://www.spamhaus.org/drop/drop_v4.json
+             */
+            url: string;
         };
         FindingOut: {
             category: string;
@@ -1084,6 +1330,8 @@ export interface components {
             enabled: boolean;
             /** Format: uuid */
             id: string;
+            /** @description `json`, `slack`, `discord`, `telegram`, `email`. */
+            kind: string;
             /** Format: date-time */
             last_sent_at?: string | null;
             last_status?: string | null;
@@ -1095,18 +1343,27 @@ export interface components {
              * @description Số request bị chặn trong 5 phút trên một website để báo `attack_spike`.
              */
             spike_threshold: number;
-            /** @description `attack_spike`, `certificate_expiring`, `quota_reached`, `node_offline` (chỉ nền tảng). */
+            /** @description Mã cuộc trò chuyện (Telegram) hoặc địa chỉ email nhận. */
+            target: string;
+            /** @description `attack_spike`, `origin_errors`, `certificate_expiring`, `quota_reached`, `node_offline` (chỉ nền tảng). */
             topics: string[];
             url: string;
         };
         HookInput: {
             enabled?: boolean;
+            /** @description `json` (có chữ ký), `slack`, `discord`, `telegram` hoặc `email`. */
+            kind?: string;
             name: string;
             /** Format: int32 */
             spike_threshold?: number;
+            /** @description `chat_id` của Telegram, hoặc email của một người dùng trong tổ chức. */
+            target?: string;
             topics: string[];
-            /** @example https://hooks.example.vn/waf */
-            url: string;
+            /**
+             * @description Địa chỉ nhận. Telegram: `https://api.telegram.org/bot<token>/sendMessage`. Bỏ trống với `email`.
+             * @example https://hooks.example.vn/waf
+             */
+            url?: string;
         };
         InspectInput: {
             body?: string;
@@ -1131,6 +1388,11 @@ export interface components {
             elapsed_us: number;
             findings: components["schemas"]["FindingOut"][];
         };
+        IpCount: {
+            /** Format: int64 */
+            count: number;
+            key: string;
+        };
         IpEntry: {
             /** Format: date-time */
             created_at: string;
@@ -1151,6 +1413,38 @@ export interface components {
         };
         /** @enum {string} */
         IpListKind: "allow" | "deny";
+        IpMatch: {
+            /** Format: date-time */
+            expires_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            /** @description `allow` hoặc `deny`. */
+            kind: string;
+            net: string;
+            note: string;
+            org_name: string;
+            site_name?: string | null;
+        };
+        IpReport: {
+            actions: components["schemas"]["IpCount"][];
+            categories: components["schemas"]["IpCount"][];
+            country?: string | null;
+            /** @description Mục trong danh sách IP bao trùm địa chỉ này. */
+            entries: components["schemas"]["IpMatch"][];
+            /**
+             * Format: int64
+             * @description Số sự kiện còn lưu trong phạm vi của bạn.
+             */
+            events: number;
+            /** Format: date-time */
+            first_seen?: string | null;
+            ip: string;
+            /** Format: date-time */
+            last_seen?: string | null;
+            sites: components["schemas"]["IpCount"][];
+            /** @description Các nguồn dữ liệu IP xấu có địa chỉ này. */
+            threat_feeds: string[];
+        };
         /** @enum {string} */
         LbAlgorithm: "round_robin" | "ip_hash";
         Limit: {
@@ -1201,6 +1495,15 @@ export interface components {
             /** @description Mã 6 số, bắt buộc khi tài khoản bật xác thực hai bước. */
             totp?: string | null;
         };
+        Maintenance: {
+            /**
+             * @description Trả trang bảo trì (503) cho mọi khách, trừ IP trong danh sách cho phép.
+             * @default false
+             */
+            enabled: boolean;
+            /** @default  */
+            message: string;
+        };
         Me: {
             email: string;
             /** @description Tính năng trong gói; rỗng với nền tảng vì không giới hạn. */
@@ -1221,6 +1524,8 @@ export interface components {
             attack_categories: string[];
             /** @description Địa chỉ gateway để trỏ DNS về (tên CNAME hoặc IP). */
             edge_targets: string[];
+            /** @description Máy chủ thư đã được cấu hình, có thể tạo cảnh báo email. */
+            email_enabled: boolean;
             features: components["schemas"]["Feature"][];
             permissions: components["schemas"]["Permission"][];
         };
@@ -1679,10 +1984,28 @@ export interface components {
              */
             auto_ban: components["schemas"]["AutoBan"];
             /**
+             * @default {
+             *       "contact": "",
+             *       "message": "",
+             *       "title": ""
+             *     }
+             */
+            block_page: components["schemas"]["BlockPage"];
+            /**
              * @description Thử thách client có dấu hiệu tự động hoá.
              * @default false
              */
             bot_challenge: boolean;
+            /**
+             * @default {
+             *       "ai_crawlers": "allow",
+             *       "scrapers": "allow",
+             *       "verify_search_bots": false
+             *     }
+             */
+            bots: components["schemas"]["BotPolicy"];
+            /** @default [] */
+            exclusions: components["schemas"]["Exclusion"][];
             /** @default false */
             force_https: boolean;
             /**
@@ -1705,6 +2028,13 @@ export interface components {
             /** @default false */
             hsts: boolean;
             /**
+             * @default {
+             *       "enabled": false,
+             *       "message": ""
+             *     }
+             */
+            maintenance: components["schemas"]["Maintenance"];
+            /**
              * Format: int64
              * @description Kích thước body tối đa (byte). Vượt quá trả về 413.
              * @default 10485760
@@ -1726,6 +2056,11 @@ export interface components {
             sensitivity: {
                 [key: string]: components["schemas"]["Sensitivity"];
             };
+            /**
+             * @description Chặn IP trong các nguồn dữ liệu IP xấu do nền tảng quản lý.
+             * @default false
+             */
+            threat_intel: boolean;
             /**
              * @description Bắt mọi trình duyệt giải thử thách (chế độ "đang bị tấn công").
              * @default false
@@ -1847,9 +2182,39 @@ export interface components {
             updated_at: string;
             upstreams: components["schemas"]["Upstream"][];
         };
+        TemplateOut: {
+            about: string;
+            /** @example wordpress */
+            key: string;
+            name: string;
+            rate_limits: string[];
+            rules: string[];
+        };
         TestResult: {
             detail: string;
             ok: boolean;
+        };
+        ThreatFeed: {
+            /** Format: date-time */
+            created_at: string;
+            enabled: boolean;
+            /**
+             * Format: int32
+             * @description Số dải IP đang dùng.
+             */
+            entries: number;
+            /**
+             * Format: date-time
+             * @description Lần tải thành công gần nhất.
+             */
+            fetched_at?: string | null;
+            /** Format: uuid */
+            id: string;
+            last_error?: string | null;
+            name: string;
+            /** Format: int32 */
+            refresh_hours: number;
+            url: string;
         };
         Totals: {
             /** Format: double */
@@ -1892,6 +2257,38 @@ export interface components {
             tls?: boolean;
             /** @description Kiểm tra chứng chỉ của máy chủ gốc khi `tls=true`. */
             tls_verify?: boolean;
+        };
+        UsageReport: {
+            data: components["schemas"]["UsageRow"][];
+            /** @example 2026-12 */
+            month: string;
+        };
+        UsageRow: {
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            bytes_out: number;
+            /** Format: int64 */
+            challenged: number;
+            /**
+             * Format: int64
+             * @description Hạn mức request mỗi tháng của gói; 0 hoặc trống là không giới hạn.
+             */
+            monthly_requests?: number | null;
+            /** Format: uuid */
+            org_id: string;
+            /** @description `platform`, `reseller` hoặc `client`. */
+            org_kind: string;
+            org_name: string;
+            /** @description Đại lý quản lý khách hàng này. */
+            parent_name?: string | null;
+            plan_name?: string | null;
+            /** Format: int64 */
+            price_vnd?: number | null;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            sites: number;
         };
         User: {
             /** @description Người dùng đã đặt mật khẩu hay chưa. */
@@ -2494,6 +2891,48 @@ export interface operations {
             };
         };
     };
+    export: {
+        parameters: {
+            query?: {
+                org_id?: string;
+                site_id?: string;
+                action?: string;
+                category?: string;
+                /** @description IP hoặc CIDR. */
+                ip?: string;
+                /** @description Tìm trong URI, hoặc nhập mã sự kiện để tìm chính xác. */
+                q?: string;
+                from?: string;
+                to?: string;
+                /** @description Giá trị `next_cursor` của trang trước. */
+                cursor?: string;
+                /** @description Tối đa 200. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_one: {
         parameters: {
             query?: never;
@@ -2514,6 +2953,47 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    make_exception: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExceptionInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Exclusion"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2602,6 +3082,35 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ip_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ip: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IpReport"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2980,6 +3489,66 @@ export interface operations {
             };
         };
     };
+    usage: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM` theo giờ UTC; mặc định là tháng này. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReport"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    export_usage: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM` theo giờ UTC; mặc định là tháng này. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_roles: {
         parameters: {
             query?: {
@@ -3089,6 +3658,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplateOut"][];
                 };
             };
         };
@@ -3599,6 +4187,44 @@ export interface operations {
             };
         };
     };
+    apply_template: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Applied"];
+                };
+            };
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     overview: {
         parameters: {
             query?: {
@@ -3619,6 +4245,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Overview"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreatFeed"][];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreatFeed"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreatFeed"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refresh: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreatFeed"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

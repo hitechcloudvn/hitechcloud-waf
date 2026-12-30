@@ -2,6 +2,7 @@ import { common, Want } from '@kit.AbilityKit';
 import { url } from '@kit.ArkTS';
 import { webview } from '@kit.ArkWeb';
 import { http } from '@kit.NetworkKit';
+import { notificationManager } from '@kit.NotificationKit';
 import { loadSession, saveSession, Session } from './Session';
 
 const COOKIE = 'hwaf_session';
@@ -10,6 +11,7 @@ const MAX_REPLY = 20 * 1024 * 1024;
 interface UrlArg { url: string; }
 interface RequestArg { method: string; path: string; body: string | null; }
 interface Reply { status: number; body: string; }
+interface NoticeArg { title: string; body: string; }
 interface Branding { name?: string; }
 
 /** Chuẩn hoá địa chỉ người dùng gõ. Chỉ HTTPS, trừ máy cục bộ. */
@@ -86,6 +88,9 @@ export class Bridge {
       case 'open':
         await this.open((JSON.parse(args) as UrlArg).url);
         return 'null';
+      case 'notify':
+        await this.notify(JSON.parse(args) as NoticeArg);
+        return 'null';
       default:
         throw new Error('Lệnh không hợp lệ');
     }
@@ -121,7 +126,7 @@ export class Bridge {
   }
 
   private async send(server: string, token: string | null, a: RequestArg): Promise<Reply> {
-    const header: Record<string, string> = { 'x-requested-with': 'app', 'user-agent': 'HiTechCloud-WAF-App/0.1.0 (harmonyos)' };
+    const header: Record<string, string> = { 'x-requested-with': 'app', 'user-agent': 'HiTechCloud-WAF-App/0.2.0 (harmonyos)' };
     if (token) {
       header['cookie'] = `${COOKIE}=${token}`;
     }
@@ -165,6 +170,23 @@ export class Bridge {
     } finally {
       client.destroy();
     }
+  }
+
+  private async notify(a: NoticeArg): Promise<void> {
+    if (!await notificationManager.isNotificationEnabled()) {
+      try {
+        await notificationManager.requestEnableNotification(this.context);
+      } catch (_) {
+        throw new Error('Thiết bị đang tắt thông báo của ứng dụng này');
+      }
+    }
+    await notificationManager.publish({
+      id: 1,
+      content: {
+        notificationContentType: notificationManager.ContentType.NOTIFICATION_CONTENT_BASIC_TEXT,
+        normal: { title: a.title.substring(0, 200), text: a.body.substring(0, 300) }
+      }
+    });
   }
 
   private async open(href: string): Promise<void> {

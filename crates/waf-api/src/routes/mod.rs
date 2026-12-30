@@ -2,6 +2,8 @@ pub mod access;
 pub mod auth;
 pub mod certs;
 pub mod events;
+pub mod feeds;
+pub mod insight;
 pub mod ops;
 pub mod orgs;
 pub mod rules;

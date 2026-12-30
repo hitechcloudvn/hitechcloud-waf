@@ -1,6 +1,9 @@
 //! Cấu hình đã biên dịch, thay thế nguyên khối bằng ArcSwap nên đọc không cần khoá.
 
-use crate::{geo::Geo, limiter::Limiter, telemetry::Telemetry, tls::Cert, upstream::Resolver};
+use crate::{
+    bots::Bots, geo::Geo, limiter::Limiter, telemetry::Telemetry, threat::Threats, tls::Cert,
+    upstream::Resolver,
+};
 use arc_swap::ArcSwap;
 use chrono::Utc;
 use std::{collections::HashMap, net::IpAddr, sync::Arc};
@@ -48,6 +51,7 @@ pub struct Runtime {
     wildcard: HashMap<String, Arc<Site>>,
     certs: HashMap<String, Arc<Cert>>,
     pub acme: HashMap<String, String>,
+    pub threats: Threats,
 }
 
 /// `a.b.vn` khớp `*.b.vn` (một cấp, đúng như chứng chỉ wildcard).
@@ -60,6 +64,7 @@ impl Runtime {
         let mut rt = Runtime {
             version: s.version,
             challenge_secret: s.challenge_secret,
+            threats: Threats::new(&s.threat_nets),
             ..Default::default()
         };
         for cfg in s.sites {
@@ -111,16 +116,18 @@ pub struct State {
     pub geo: Geo,
     pub telemetry: Arc<Telemetry>,
     pub resolver: Resolver,
+    pub bots: Bots,
 }
 
 impl State {
-    pub fn new(geo: Geo, telemetry: Arc<Telemetry>) -> Self {
+    pub fn new(geo: Geo, telemetry: Arc<Telemetry>, bots: Bots) -> Self {
         Self {
             runtime: Default::default(),
             limiter: Default::default(),
             geo,
             telemetry,
             resolver: Default::default(),
+            bots,
         }
     }
 }

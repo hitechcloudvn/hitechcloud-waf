@@ -60,6 +60,8 @@ struct Meta {
     attack_categories: Vec<waf_types::Category>,
     /// Địa chỉ gateway để trỏ DNS về (tên CNAME hoặc IP).
     edge_targets: Vec<String>,
+    /// Máy chủ thư đã được cấu hình, có thể tạo cảnh báo email.
+    email_enabled: bool,
 }
 
 /// Danh mục quyền, tính năng gói và nhóm tấn công.
@@ -73,6 +75,7 @@ async fn meta(State(app): State<App>, _: Actor) -> Json<Meta> {
             .collect(),
         attack_categories: waf_types::Category::ALL.to_vec(),
         edge_targets: app.cfg.edge_targets.clone(),
+        email_enabled: app.smtp.is_some(),
     })
 }
 

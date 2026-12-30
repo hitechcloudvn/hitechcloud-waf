@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "HiTechCloud WAF API",
-    "description": "API quản trị WAF đa tenant.\n\n**Xác thực**: gửi khoá API qua `Authorization: Bearer hwaf_...`, hoặc dùng cookie phiên của giao diện web (khi đó mọi yêu cầu ghi cần thêm header `X-Requested-With`).\n\n**Phạm vi**: nền tảng thấy mọi tổ chức, đại lý thấy mình và khách hàng của mình, khách hàng chỉ thấy mình. Dữ liệu ngoài phạm vi luôn trả về 404.\n\n**Lỗi**: theo RFC 9457 `application/problem+json`, trường `code` ổn định để lập trình.",
+    "description": "API quản trị WAF đa tenant.\n\n**Xác thực**: gửi khoá API qua `Authorization: Bearer hwaf_...`, hoặc dùng cookie phiên của giao diện web (khi đó mọi yêu cầu ghi cần thêm header `X-Requested-With`).\n\n**Phạm vi**: nền tảng thấy mọi tổ chức, đại lý thấy mình và khách hàng của mình, khách hàng chỉ thấy mình. Dữ liệu ngoài phạm vi luôn trả về 404.\n\n**Tệp CSV**: các đường dẫn `/export` trả về UTF-8 có BOM để mở thẳng bằng Excel.\n\n**Lỗi**: theo RFC 9457 `application/problem+json`, trường `code` ổn định để lập trình.",
     "license": {
       "name": "LicenseRef-Proprietary",
       "identifier": "LicenseRef-Proprietary"
@@ -828,6 +828,128 @@
         }
       }
     },
+    "/events/export": {
+      "get": {
+        "tags": [
+          "Sự kiện"
+        ],
+        "summary": "Xuất sự kiện khớp bộ lọc ra CSV, mới nhất trước, tối đa 50.000 dòng.",
+        "operationId": "export",
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ip",
+            "in": "query",
+            "description": "IP hoặc CIDR.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Tìm trong URI, hoặc nhập mã sự kiện để tìm chính xác.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Giá trị `next_cursor` của trang trước.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Tối đa 200.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/events/{id}": {
       "get": {
         "tags": [
@@ -858,6 +980,68 @@
             }
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/events/{id}/exception": {
+      "post": {
+        "tags": [
+          "Sự kiện"
+        ],
+        "summary": "Tạo ngoại lệ hẹp từ một sự kiện báo nhầm: cùng đường dẫn, cùng nhóm tấn công, cùng vị trí.",
+        "operationId": "make_exception",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExceptionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exclusion"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "",
             "content": {
               "application/json": {
@@ -1004,6 +1188,47 @@
             "description": ""
           },
           "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ips/{ip}": {
+      "get": {
+        "tags": [
+          "Sự kiện"
+        ],
+        "summary": "Hồ sơ một địa chỉ IP: lịch sử sự kiện, danh sách đang áp dụng và nguồn IP xấu.",
+        "operationId": "ip_report",
+        "parameters": [
+          {
+            "name": "ip",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IpReport"
+                }
+              }
+            }
+          },
+          "422": {
             "description": "",
             "content": {
               "application/json": {
@@ -1550,6 +1775,90 @@
         }
       }
     },
+    "/reports/usage": {
+      "get": {
+        "tags": [
+          "Báo cáo"
+        ],
+        "summary": "Mức sử dụng theo tháng của từng tổ chức trong phạm vi, dùng để tính cước.",
+        "operationId": "usage",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM` theo giờ UTC; mặc định là tháng này.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reports/usage/export": {
+      "get": {
+        "tags": [
+          "Báo cáo"
+        ],
+        "summary": "Báo cáo mức sử dụng dạng CSV.",
+        "operationId": "export_usage",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "`YYYY-MM` theo giờ UTC; mặc định là tháng này.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/roles": {
       "get": {
         "tags": [
@@ -1703,6 +2012,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rule-templates": {
+      "get": {
+        "tags": [
+          "Quy tắc"
+        ],
+        "summary": "Bộ quy tắc dựng sẵn.",
+        "operationId": "list_templates",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TemplateOut"
+                  }
                 }
               }
             }
@@ -2517,6 +2850,66 @@
         }
       }
     },
+    "/sites/{id}/templates/{key}": {
+      "post": {
+        "tags": [
+          "Quy tắc"
+        ],
+        "summary": "Thêm bộ quy tắc dựng sẵn vào website. Gọi lại nhiều lần không tạo trùng.",
+        "operationId": "apply_template",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Applied"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/stats/overview": {
       "get": {
         "tags": [
@@ -2560,6 +2953,206 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/threat-feeds": {
+      "get": {
+        "tags": [
+          "Vận hành"
+        ],
+        "summary": "Danh sách nguồn IP xấu.",
+        "operationId": "list",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ThreatFeed"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Vận hành"
+        ],
+        "summary": "Thêm nguồn IP xấu và tải ngay trong nền.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatFeed"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/threat-feeds/{id}": {
+      "put": {
+        "tags": [
+          "Vận hành"
+        ],
+        "summary": "Cập nhật nguồn. Đổi URL sẽ xoá dữ liệu cũ và tải lại.",
+        "operationId": "update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatFeed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Vận hành"
+        ],
+        "summary": "Xoá nguồn; các IP của nguồn này ngừng bị chặn.",
+        "operationId": "remove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/threat-feeds/{id}/refresh": {
+      "post": {
+        "tags": [
+          "Vận hành"
+        ],
+        "summary": "Tải lại ngay và chờ kết quả. Lỗi tải nằm ở `last_error`, dữ liệu cũ vẫn được giữ.",
+        "operationId": "refresh",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatFeed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -3131,6 +3724,29 @@
           }
         }
       },
+      "Applied": {
+        "type": "object",
+        "required": [
+          "rules",
+          "rate_limits",
+          "skipped"
+        ],
+        "properties": {
+          "rate_limits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rules": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Mục bỏ qua vì website đã có mục cùng tên."
+          }
+        }
+      },
       "Audit": {
         "type": "object",
         "required": [
@@ -3204,6 +3820,64 @@
         },
         "additionalProperties": false
       },
+      "BlockPage": {
+        "type": "object",
+        "description": "Nội dung trang chặn. Chỉ nhận văn bản, HTML được hiển thị như chữ thường.",
+        "properties": {
+          "contact": {
+            "type": "string",
+            "description": "Email, số điện thoại hoặc kênh hỗ trợ.",
+            "default": ""
+          },
+          "message": {
+            "type": "string",
+            "default": ""
+          },
+          "title": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "additionalProperties": false
+      },
+      "BotAction": {
+        "type": "string",
+        "description": "Cách xử lý một nhóm bot.",
+        "enum": [
+          "allow",
+          "log",
+          "block"
+        ]
+      },
+      "BotPolicy": {
+        "type": "object",
+        "properties": {
+          "ai_crawlers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BotAction",
+                "description": "Bot thu thập dữ liệu cho AI (GPTBot, ClaudeBot, Bytespider, CCBot...)."
+              }
+            ],
+            "default": "allow"
+          },
+          "scrapers": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BotAction",
+                "description": "Bot SEO và thu thập nội dung hàng loạt (AhrefsBot, SemrushBot, MJ12bot...)."
+              }
+            ],
+            "default": "allow"
+          },
+          "verify_search_bots": {
+            "type": "boolean",
+            "description": "Xác minh bot tìm kiếm bằng DNS ngược: bot thật được miễn thử thách, bot giả danh bị chặn.",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      },
       "Branding": {
         "type": "object",
         "properties": {
@@ -3227,6 +3901,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "Category": {
+        "type": "string",
+        "enum": [
+          "sqli",
+          "xss",
+          "command_injection",
+          "path_traversal",
+          "code_injection",
+          "ssti",
+          "ssrf",
+          "xxe",
+          "nosql_injection",
+          "crlf_injection",
+          "malicious_upload",
+          "sensitive_file",
+          "scanner",
+          "protocol_violation"
+        ]
       },
       "Cert": {
         "type": "object",
@@ -3675,6 +4368,62 @@
           }
         }
       },
+      "ExceptionInput": {
+        "type": "object",
+        "properties": {
+          "any_location": {
+            "type": "boolean",
+            "description": "Bỏ qua ở mọi vị trí trong request thay vì chỉ vị trí đã báo."
+          },
+          "note": {
+            "type": "string"
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Đường dẫn áp dụng; mặc định là đúng đường dẫn của sự kiện. Có thể dùng `*` ở cuối."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Exclusion": {
+        "type": "object",
+        "description": "Bỏ qua kết quả của engine tại một vị trí đã xác nhận báo nhầm.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Category",
+                "description": "Bỏ trống là mọi nhóm tấn công."
+              }
+            ]
+          },
+          "location": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vị trí như trong sự kiện, ví dụ `body:noi_dung`. Bỏ trống là mọi vị trí."
+          },
+          "note": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Đường dẫn chính xác, hoặc tiền tố nếu kết thúc bằng `*`.",
+            "example": "/admin/bai-viet/*"
+          }
+        },
+        "additionalProperties": false
+      },
       "Feature": {
         "type": "object",
         "required": [
@@ -3689,6 +4438,32 @@
             "type": "string"
           }
         }
+      },
+      "FeedInput": {
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "refresh_hours": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-168 giờ."
+          },
+          "url": {
+            "type": "string",
+            "description": "Tệp văn bản mỗi dòng một IP/CIDR, hoặc JSON mỗi dòng có trường `cidr` như Spamhaus DROP.",
+            "example": "https://www.spamhaus.org/drop/drop_v4.json"
+          }
+        },
+        "additionalProperties": false
       },
       "FindingOut": {
         "type": "object",
@@ -3760,7 +4535,9 @@
           "id",
           "org_id",
           "name",
+          "kind",
           "url",
+          "target",
           "topics",
           "spike_threshold",
           "enabled",
@@ -3777,6 +4554,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`json`, `slack`, `discord`, `telegram`, `email`."
           },
           "last_sent_at": {
             "type": [
@@ -3803,12 +4584,16 @@
             "format": "int32",
             "description": "Số request bị chặn trong 5 phút trên một website để báo `attack_spike`."
           },
+          "target": {
+            "type": "string",
+            "description": "Mã cuộc trò chuyện (Telegram) hoặc địa chỉ email nhận."
+          },
           "topics": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "`attack_spike`, `certificate_expiring`, `quota_reached`, `node_offline` (chỉ nền tảng)."
+            "description": "`attack_spike`, `origin_errors`, `certificate_expiring`, `quota_reached`, `node_offline` (chỉ nền tảng)."
           },
           "url": {
             "type": "string"
@@ -3819,12 +4604,15 @@
         "type": "object",
         "required": [
           "name",
-          "url",
           "topics"
         ],
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`json` (có chữ ký), `slack`, `discord`, `telegram` hoặc `email`."
           },
           "name": {
             "type": "string"
@@ -3832,6 +4620,10 @@
           "spike_threshold": {
             "type": "integer",
             "format": "int32"
+          },
+          "target": {
+            "type": "string",
+            "description": "`chat_id` của Telegram, hoặc email của một người dùng trong tổ chức."
           },
           "topics": {
             "type": "array",
@@ -3841,6 +4633,7 @@
           },
           "url": {
             "type": "string",
+            "description": "Địa chỉ nhận. Telegram: `https://api.telegram.org/bot<token>/sendMessage`. Bỏ trống với `email`.",
             "example": "https://hooks.example.vn/waf"
           }
         },
@@ -3904,6 +4697,22 @@
             "items": {
               "$ref": "#/components/schemas/FindingOut"
             }
+          }
+        }
+      },
+      "IpCount": {
+        "type": "object",
+        "required": [
+          "key",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "key": {
+            "type": "string"
           }
         }
       },
@@ -3972,6 +4781,122 @@
           "allow",
           "deny"
         ]
+      },
+      "IpMatch": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "net",
+          "org_name",
+          "note"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`allow` hoặc `deny`."
+          },
+          "net": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "site_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "IpReport": {
+        "type": "object",
+        "required": [
+          "ip",
+          "events",
+          "categories",
+          "sites",
+          "actions",
+          "entries",
+          "threat_feeds"
+        ],
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IpCount"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IpCount"
+            }
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IpMatch"
+            },
+            "description": "Mục trong danh sách IP bao trùm địa chỉ này."
+          },
+          "events": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Số sự kiện còn lưu trong phạm vi của bạn."
+          },
+          "first_seen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "last_seen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IpCount"
+            }
+          },
+          "threat_feeds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Các nguồn dữ liệu IP xấu có địa chỉ này."
+          }
+        }
       },
       "LbAlgorithm": {
         "type": "string",
@@ -4116,6 +5041,21 @@
           }
         }
       },
+      "Maintenance": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Trả trang bảo trì (503) cho mọi khách, trừ IP trong danh sách cho phép.",
+            "default": false
+          },
+          "message": {
+            "type": "string",
+            "default": ""
+          }
+        },
+        "additionalProperties": false
+      },
       "Me": {
         "type": "object",
         "required": [
@@ -4179,7 +5119,8 @@
           "permissions",
           "features",
           "attack_categories",
-          "edge_targets"
+          "edge_targets",
+          "email_enabled"
         ],
         "properties": {
           "attack_categories": {
@@ -4194,6 +5135,10 @@
               "type": "string"
             },
             "description": "Địa chỉ gateway để trỏ DNS về (tên CNAME hoặc IP)."
+          },
+          "email_enabled": {
+            "type": "boolean",
+            "description": "Máy chủ thư đã được cấu hình, có thể tạo cảnh báo email."
           },
           "features": {
             "type": "array",
@@ -5579,10 +6524,41 @@
               "window_secs": 60
             }
           },
+          "block_page": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BlockPage"
+              }
+            ],
+            "default": {
+              "contact": "",
+              "message": "",
+              "title": ""
+            }
+          },
           "bot_challenge": {
             "type": "boolean",
             "description": "Thử thách client có dấu hiệu tự động hoá.",
             "default": false
+          },
+          "bots": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BotPolicy"
+              }
+            ],
+            "default": {
+              "ai_crawlers": "allow",
+              "scrapers": "allow",
+              "verify_search_bots": false
+            }
+          },
+          "exclusions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Exclusion"
+            },
+            "default": []
           },
           "force_https": {
             "type": "boolean",
@@ -5612,6 +6588,17 @@
           "hsts": {
             "type": "boolean",
             "default": false
+          },
+          "maintenance": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Maintenance"
+              }
+            ],
+            "default": {
+              "enabled": false,
+              "message": ""
+            }
           },
           "max_body_bytes": {
             "type": "integer",
@@ -5665,6 +6652,11 @@
                 "protocol_violation"
               ]
             }
+          },
+          "threat_intel": {
+            "type": "boolean",
+            "description": "Chặn IP trong các nguồn dữ liệu IP xấu do nền tảng quản lý.",
+            "default": false
           },
           "under_attack": {
             "type": "boolean",
@@ -6022,6 +7014,40 @@
           }
         }
       },
+      "TemplateOut": {
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "about",
+          "rules",
+          "rate_limits"
+        ],
+        "properties": {
+          "about": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string",
+            "example": "wordpress"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rate_limits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "TestResult": {
         "type": "object",
         "required": [
@@ -6034,6 +7060,60 @@
           },
           "ok": {
             "type": "boolean"
+          }
+        }
+      },
+      "ThreatFeed": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "url",
+          "enabled",
+          "refresh_hours",
+          "entries",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Số dải IP đang dùng."
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Lần tải thành công gần nhất."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "refresh_hours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -6162,6 +7242,99 @@
           }
         },
         "additionalProperties": false
+      },
+      "UsageReport": {
+        "type": "object",
+        "required": [
+          "month",
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageRow"
+            }
+          },
+          "month": {
+            "type": "string",
+            "example": "2026-12"
+          }
+        }
+      },
+      "UsageRow": {
+        "type": "object",
+        "required": [
+          "org_id",
+          "org_name",
+          "org_kind",
+          "sites",
+          "requests",
+          "blocked",
+          "challenged",
+          "bytes_out"
+        ],
+        "properties": {
+          "blocked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes_out": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "challenged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "monthly_requests": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Hạn mức request mỗi tháng của gói; 0 hoặc trống là không giới hạn."
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "org_kind": {
+            "type": "string",
+            "description": "`platform`, `reseller` hoặc `client`."
+          },
+          "org_name": {
+            "type": "string"
+          },
+          "parent_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Đại lý quản lý khách hàng này."
+          },
+          "plan_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_vnd": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sites": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "User": {
         "type": "object",

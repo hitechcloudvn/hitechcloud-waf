@@ -166,6 +166,7 @@ impl Control {
             if tick.is_multiple_of(10) {
                 self.state.limiter.cleanup();
                 self.state.resolver.cleanup();
+                self.state.bots.cleanup();
             }
         }
     }

@@ -574,7 +574,7 @@ pub async fn bootstrap(app: &App) -> anyhow::Result<()> {
                 100,
                 50_000_000,
                 30,
-                &all[..7],
+                &all[..8],
             ),
             (
                 "reseller",

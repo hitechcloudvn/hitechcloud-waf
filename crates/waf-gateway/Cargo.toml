@@ -16,6 +16,7 @@ chrono.workspace = true
 clap = { version = "4", features = ["derive", "env"] }
 dashmap = "6"
 hex.workspace = true
+hickory-resolver = "0.25"
 hmac.workspace = true
 flate2 = "1"
 http = "1"

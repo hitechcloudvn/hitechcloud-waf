@@ -162,6 +162,7 @@ async fn audit_log(
 
 pub const TOPICS: &[&str] = &[
     "attack_spike",
+    "origin_errors",
     "certificate_expiring",
     "quota_reached",
     "node_offline",
@@ -172,8 +173,12 @@ struct Hook {
     id: Uuid,
     org_id: Uuid,
     name: String,
+    /// `json`, `slack`, `discord`, `telegram`, `email`.
+    kind: String,
     url: String,
-    /// `attack_spike`, `certificate_expiring`, `quota_reached`, `node_offline` (chỉ nền tảng).
+    /// Mã cuộc trò chuyện (Telegram) hoặc địa chỉ email nhận.
+    target: String,
+    /// `attack_spike`, `origin_errors`, `certificate_expiring`, `quota_reached`, `node_offline` (chỉ nền tảng).
     topics: Vec<String>,
     /// Số request bị chặn trong 5 phút trên một website để báo `attack_spike`.
     spike_threshold: i32,
@@ -183,7 +188,7 @@ struct Hook {
     created_at: DateTime<Utc>,
 }
 
-const HOOK_COLS: &str = "id, org_id, name, url, topics, spike_threshold, enabled, last_status, last_sent_at, created_at";
+const HOOK_COLS: &str = "id, org_id, name, kind, url, target, topics, spike_threshold, enabled, last_status, last_sent_at, created_at";
 
 /// Webhook cảnh báo của tổ chức.
 #[utoipa::path(get, path = "/webhooks", tag = "Vận hành", responses((status = 200, body = Vec<Hook>)))]
@@ -203,8 +208,16 @@ async fn list_hooks(State(app): State<App>, a: Actor) -> ApiResult<Json<Vec<Hook
 #[serde(deny_unknown_fields)]
 struct HookInput {
     name: String,
+    /// `json` (có chữ ký), `slack`, `discord`, `telegram` hoặc `email`.
+    #[serde(default = "json_kind")]
+    kind: String,
+    /// Địa chỉ nhận. Telegram: `https://api.telegram.org/bot<token>/sendMessage`. Bỏ trống với `email`.
     #[schema(example = "https://hooks.example.vn/waf")]
+    #[serde(default)]
     url: String,
+    /// `chat_id` của Telegram, hoặc email của một người dùng trong tổ chức.
+    #[serde(default)]
+    target: String,
     topics: Vec<String>,
     #[serde(default = "hundred")]
     spike_threshold: i32,
@@ -218,6 +231,9 @@ fn yes() -> bool {
 fn hundred() -> i32 {
     100
 }
+fn json_kind() -> String {
+    "json".into()
+}
 
 #[derive(Serialize, ToSchema)]
 struct NewHookResult {
@@ -227,9 +243,38 @@ struct NewHookResult {
     secret: String,
 }
 
-async fn check_hook(app: &App, a: &Actor, b: &HookInput) -> ApiResult<()> {
+async fn check_hook(app: &App, a: &Actor, b: &mut HookInput) -> ApiResult<()> {
     a.org(&app.db, a.org_id).await?.feature("webhooks")?;
-    crate::webhook::check_url(app, &b.url).map_err(bad)?;
+    b.target = b.target.trim().to_owned();
+    if b.kind == "email" {
+        b.url.clear();
+        if app.smtp.is_none() {
+            return Err(bad("Hệ thống chưa cấu hình máy chủ thư (WAF_SMTP_URL)"));
+        }
+        if !crate::webhook::is_member(app, a.org_id, &b.target).await? {
+            return Err(bad(
+                "Email nhận cần là người dùng đang hoạt động trong tổ chức của bạn",
+            ));
+        }
+    } else {
+        let u = crate::webhook::check_url(app, &b.url).map_err(bad)?;
+        match b.kind.as_str() {
+            "json" | "slack" | "discord" => b.target.clear(),
+            "telegram" => {
+                let t = &b.target;
+                let num = t.strip_prefix('-').unwrap_or(t);
+                let ok = !num.is_empty() && num.bytes().all(|c| c.is_ascii_digit())
+                    || t.len() > 1 && t.starts_with('@');
+                if !ok || t.len() > 64 {
+                    return Err(bad("Telegram cần chat_id là số hoặc @ten_kenh"));
+                }
+                if !u.path().ends_with("/sendMessage") {
+                    return Err(bad("Địa chỉ Telegram cần có dạng https://api.telegram.org/bot<token>/sendMessage"));
+                }
+            }
+            _ => return Err(bad("kind cần là json, slack, discord, telegram hoặc email")),
+        }
+    }
     if b.topics.is_empty() || b.topics.iter().any(|t| !TOPICS.contains(&t.as_str())) {
         return Err(bad("Chọn ít nhất một loại cảnh báo hợp lệ"));
     }
@@ -244,10 +289,10 @@ async fn check_hook(app: &App, a: &Actor, b: &HookInput) -> ApiResult<()> {
 async fn create_hook(
     State(app): State<App>,
     a: Actor,
-    Body(b): Body<HookInput>,
+    Body(mut b): Body<HookInput>,
 ) -> ApiResult<(StatusCode, Json<NewHookResult>)> {
     a.need("webhooks.write")?;
-    check_hook(&app, &a, &b).await?;
+    check_hook(&app, &a, &mut b).await?;
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM webhooks WHERE org_id = $1")
         .bind(a.org_id)
         .fetch_one(&app.db)
@@ -256,8 +301,8 @@ async fn create_hook(
         return Err(bad("Mỗi tổ chức tối đa 20 webhook"));
     }
     let secret = random_token("whsec_");
-    let hook: Hook = sqlx::query_as(&format!("INSERT INTO webhooks (org_id, name, url, secret_sealed, topics, spike_threshold, enabled) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING {HOOK_COLS}"))
-        .bind(a.org_id).bind(name(&b.name)?).bind(&b.url).bind(app.hook_box.seal(secret.as_bytes())?).bind(&b.topics).bind(b.spike_threshold).bind(b.enabled)
+    let hook: Hook = sqlx::query_as(&format!("INSERT INTO webhooks (org_id, name, url, secret_sealed, topics, spike_threshold, enabled, kind, target) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING {HOOK_COLS}"))
+        .bind(a.org_id).bind(name(&b.name)?).bind(&b.url).bind(app.hook_box.seal(secret.as_bytes())?).bind(&b.topics).bind(b.spike_threshold).bind(b.enabled).bind(&b.kind).bind(&b.target)
         .fetch_one(&app.db)
         .await?;
     audit(
@@ -266,7 +311,7 @@ async fn create_hook(
         a.org_id,
         "webhook.create",
         &hook.name,
-        json!({ "url": hook.url }),
+        json!({ "kind": hook.kind, "enabled": hook.enabled }),
     )
     .await?;
     Ok((StatusCode::CREATED, Json(NewHookResult { hook, secret })))
@@ -278,12 +323,12 @@ async fn update_hook(
     State(app): State<App>,
     a: Actor,
     Path(id): Path<Uuid>,
-    Body(b): Body<HookInput>,
+    Body(mut b): Body<HookInput>,
 ) -> ApiResult<Json<Hook>> {
     a.need("webhooks.write")?;
-    check_hook(&app, &a, &b).await?;
-    let h: Hook = sqlx::query_as(&format!("UPDATE webhooks SET name=$3, url=$4, topics=$5, spike_threshold=$6, enabled=$7 WHERE id=$1 AND org_id=$2 RETURNING {HOOK_COLS}"))
-        .bind(id).bind(a.org_id).bind(name(&b.name)?).bind(&b.url).bind(&b.topics).bind(b.spike_threshold).bind(b.enabled)
+    check_hook(&app, &a, &mut b).await?;
+    let h: Hook = sqlx::query_as(&format!("UPDATE webhooks SET name=$3, url=$4, topics=$5, spike_threshold=$6, enabled=$7, kind=$8, target=$9 WHERE id=$1 AND org_id=$2 RETURNING {HOOK_COLS}"))
+        .bind(id).bind(a.org_id).bind(name(&b.name)?).bind(&b.url).bind(&b.topics).bind(b.spike_threshold).bind(b.enabled).bind(&b.kind).bind(&b.target)
         .fetch_one(&app.db)
         .await?;
     audit(
@@ -292,7 +337,7 @@ async fn update_hook(
         a.org_id,
         "webhook.update",
         &h.name,
-        json!({ "url": h.url }),
+        json!({ "kind": h.kind, "enabled": h.enabled }),
     )
     .await?;
     Ok(Json(h))

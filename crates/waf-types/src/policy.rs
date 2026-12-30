@@ -147,6 +147,63 @@ pub struct RealIp {
     pub trusted_proxies: Vec<ipnet::IpNet>,
 }
 
+/// Cách xử lý một nhóm bot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BotAction {
+    #[default]
+    Allow,
+    /// Chỉ ghi nhận.
+    Log,
+    Block,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct BotPolicy {
+    /// Bot thu thập dữ liệu cho AI (GPTBot, ClaudeBot, Bytespider, CCBot...).
+    pub ai_crawlers: BotAction,
+    /// Bot SEO và thu thập nội dung hàng loạt (AhrefsBot, SemrushBot, MJ12bot...).
+    pub scrapers: BotAction,
+    /// Xác minh bot tìm kiếm bằng DNS ngược: bot thật được miễn thử thách, bot giả danh bị chặn.
+    pub verify_search_bots: bool,
+}
+
+/// Bỏ qua kết quả của engine tại một vị trí đã xác nhận báo nhầm.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Exclusion {
+    /// Đường dẫn chính xác, hoặc tiền tố nếu kết thúc bằng `*`.
+    #[schema(example = "/admin/bai-viet/*")]
+    pub path: String,
+    /// Bỏ trống là mọi nhóm tấn công.
+    #[serde(default)]
+    pub category: Option<Category>,
+    /// Vị trí như trong sự kiện, ví dụ `body:noi_dung`. Bỏ trống là mọi vị trí.
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct Maintenance {
+    /// Trả trang bảo trì (503) cho mọi khách, trừ IP trong danh sách cho phép.
+    pub enabled: bool,
+    pub message: String,
+}
+
+/// Nội dung trang chặn. Chỉ nhận văn bản, HTML được hiển thị như chữ thường.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct BlockPage {
+    pub title: String,
+    pub message: String,
+    /// Email, số điện thoại hoặc kênh hỗ trợ.
+    pub contact: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Policy {
@@ -168,6 +225,12 @@ pub struct Policy {
     pub harden_headers: bool,
     /// Bỏ qua kiểm tra body gRPC để hỗ trợ streaming.
     pub grpc_passthrough: bool,
+    pub bots: BotPolicy,
+    /// Chặn IP trong các nguồn dữ liệu IP xấu do nền tảng quản lý.
+    pub threat_intel: bool,
+    pub exclusions: Vec<Exclusion>,
+    pub maintenance: Maintenance,
+    pub block_page: BlockPage,
 }
 
 impl Default for Policy {
@@ -185,6 +248,11 @@ impl Default for Policy {
             hsts: false,
             harden_headers: true,
             grpc_passthrough: false,
+            bots: BotPolicy::default(),
+            threat_intel: false,
+            exclusions: Vec::new(),
+            maintenance: Maintenance::default(),
+            block_page: BlockPage::default(),
         }
     }
 }
@@ -225,6 +293,38 @@ impl Policy {
                 return Err("real_ip.header cần kèm trusted_proxies để tránh giả mạo IP".into());
             }
         }
+        if self.exclusions.len() > MAX_EXCLUSIONS {
+            return Err(format!("Mỗi website tối đa {MAX_EXCLUSIONS} ngoại lệ"));
+        }
+        for e in &self.exclusions {
+            let p = e.path.strip_suffix('*').unwrap_or(&e.path);
+            if !p.starts_with('/') || p.contains('*') || p.len() > 500 {
+                return Err("exclusions.path cần bắt đầu bằng / và chỉ có thể có * ở cuối".into());
+            }
+            if e.category.is_none() && e.location.is_none() && p == "/" {
+                return Err("Ngoại lệ quá rộng: cần giới hạn đường dẫn, nhóm hoặc vị trí".into());
+            }
+            if e.location
+                .as_ref()
+                .is_some_and(|l| l.is_empty() || l.len() > 200)
+                || e.note.chars().count() > 200
+            {
+                return Err("exclusions: location 1-200 ký tự, note tối đa 200".into());
+            }
+        }
+        let b = &self.block_page;
+        for (t, max) in [
+            (&self.maintenance.message, 1000),
+            (&b.title, 120),
+            (&b.message, 1000),
+            (&b.contact, 200),
+        ] {
+            if t.chars().count() > max {
+                return Err(format!("Nội dung trang thông báo tối đa {max} ký tự"));
+            }
+        }
         Ok(())
     }
 }
+
+pub const MAX_EXCLUSIONS: usize = 200;

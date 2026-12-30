@@ -1,6 +1,7 @@
 //! Vòng đời một request: định danh khách → danh sách IP → giới hạn → quy tắc → engine → proxy.
 
 use crate::{
+    bots::Identity,
     challenge::{self, Client, COOKIE, VERIFY_PATH},
     pages,
     runtime::{Site, State},
@@ -25,10 +26,15 @@ use std::{
 };
 use uuid::Uuid;
 use waf_engine::{
-    decode::url_decode, detect::request::looks_automated, normalize_path, rules::RuleCtx, Finding,
+    decode::url_decode,
+    detect::request::{self, looks_automated},
+    normalize_path,
+    rules::RuleCtx,
+    Finding,
 };
 use waf_types::{
-    net::canonical, Event, EventAction, GeoMode, IpListKind, LimitAction, Mode, RuleAction,
+    net::canonical, BotAction, Event, EventAction, GeoMode, IpListKind, LimitAction, Mode,
+    RuleAction,
 };
 
 /// Body lớn hơn mức này được phân tích ở thread pool riêng để không chặn event loop.
@@ -50,6 +56,7 @@ enum Reply {
     Block,
     TooMany,
     Challenge,
+    Maintenance,
     Status(u16),
     Redirect {
         to: String,
@@ -305,11 +312,15 @@ impl Waf {
                 code: 308,
             });
         }
+        let listed = site.ip_list(ctx.ip);
+        if p.maintenance.enabled && listed != Some(IpListKind::Allow) {
+            return Some(Reply::Maintenance);
+        }
         if p.mode == Mode::Off {
             ctx.trusted = true;
             return None;
         }
-        match site.ip_list(ctx.ip) {
+        match listed {
             Some(IpListKind::Allow) => {
                 ctx.trusted = true;
                 return None;
@@ -333,6 +344,17 @@ impl Waf {
                 Reply::Block,
                 EventAction::Banned,
                 Reason::simple("ban", "IP-BANNED", ""),
+                Some(site.cfg.id),
+            ) {
+                return Some(r);
+            }
+        }
+        if p.threat_intel && rt.threats.contains(ctx.ip) {
+            if let Some(r) = self.enforce(
+                ctx,
+                Reply::Block,
+                EventAction::Blocked,
+                Reason::simple("threat_intel", "IP-THREAT", ""),
                 Some(site.cfg.id),
             ) {
                 return Some(r);
@@ -426,6 +448,57 @@ impl Waf {
         }
     }
 
+    /// Chính sách bot. `Ok(true)` nếu là bot tìm kiếm đã xác minh.
+    async fn bots(&self, ctx: &mut Ctx, site: &Site) -> std::result::Result<bool, Reply> {
+        let b = &site.cfg.policy.bots;
+        let ua = ctx.ua.clone();
+        if b.verify_search_bots {
+            if let Some((name, suffixes)) = request::search_bot(&ua) {
+                match self.state.bots.identify(ctx.ip, name, suffixes).await {
+                    Identity::Genuine => return Ok(true),
+                    Identity::Unknown => {}
+                    Identity::Fake => {
+                        let why = Reason::simple("bot", "BOT-FAKE-SEARCH", name);
+                        let id = Some(site.cfg.id);
+                        if let Some(r) =
+                            self.enforce(ctx, Reply::Block, EventAction::Blocked, why, id)
+                        {
+                            return Err(r);
+                        }
+                    }
+                }
+            }
+        }
+        for (action, id, hit) in [
+            (
+                b.ai_crawlers,
+                "BOT-AI-CRAWLER",
+                request::ai_crawler as fn(&str) -> _,
+            ),
+            (b.scrapers, "BOT-SCRAPER", request::scraper),
+        ] {
+            if action == BotAction::Allow {
+                continue;
+            }
+            let Some(name) = hit(&ua) else { continue };
+            let why = Reason::simple("bot", id, &name);
+            if action == BotAction::Block {
+                if let Some(r) = self.enforce(
+                    ctx,
+                    Reply::Block,
+                    EventAction::Blocked,
+                    why,
+                    Some(site.cfg.id),
+                ) {
+                    return Err(r);
+                }
+            } else if self.state.limiter.should_log(site.cfg.id, ctx.ip) {
+                self.log(ctx, EventAction::Logged, why);
+            }
+        }
+        Ok(false)
+    }
+
     /// Quy tắc tuỳ chỉnh, thử thách và engine, chạy khi đã có trọn body.
     async fn inspect(&self, session: &Session, ctx: &mut Ctx) -> Option<Reply> {
         let site = ctx.site.clone()?;
@@ -499,6 +572,11 @@ impl Waf {
             }
         }
 
+        let genuine = match self.bots(ctx, &site).await {
+            Ok(g) => g,
+            Err(r) => return Some(r),
+        };
+
         let findings: Vec<Finding> = {
             let method = req.method.as_str().to_owned();
             let cfg = site.clone();
@@ -562,7 +640,7 @@ impl Waf {
                 req.headers.contains_key(header::ACCEPT),
                 req.headers.contains_key(header::ACCEPT_LANGUAGE),
             );
-        if (p.under_attack || auto) && !self.cleared(req, ctx, &site) {
+        if (p.under_attack || auto) && !genuine && !self.cleared(req, ctx, &site) {
             let why = Reason::simple(
                 "bot",
                 if p.under_attack {
@@ -592,8 +670,20 @@ impl Waf {
         let id = ctx.id.to_string();
         let accept = hdr(session.req_header(), "accept").to_ascii_lowercase();
         let json = accept.contains("application/json") && !accept.contains("text/html");
+        let policy = ctx.site.as_ref().map(|s| &s.cfg.policy);
         let (code, html) = match &reply {
-            Reply::Block => (403, pages::blocked(&id, &brand)),
+            Reply::Block => (
+                403,
+                pages::blocked(
+                    &id,
+                    &brand,
+                    policy.map_or(&Default::default(), |p| &p.block_page),
+                ),
+            ),
+            Reply::Maintenance => (
+                503,
+                pages::maintenance(policy.map_or("", |p| &p.maintenance.message), &brand),
+            ),
             Reply::TooMany => (429, pages::too_many(&id, &brand)),
             Reply::Challenge => {
                 let req = session.req_header();
@@ -628,6 +718,7 @@ impl Waf {
                     Reply::Challenge => "challenge_required",
                     Reply::TooMany => "rate_limited",
                     Reply::Block => "blocked",
+                    Reply::Maintenance => "maintenance",
                     _ => "unavailable",
                 };
                 (
@@ -651,6 +742,7 @@ impl Waf {
                 }
             }
             Reply::TooMany => h.insert_header(header::RETRY_AFTER, "30")?,
+            Reply::Maintenance => h.insert_header(header::RETRY_AFTER, "600")?,
             _ => {}
         }
         let head = session.req_header().method == Method::HEAD;

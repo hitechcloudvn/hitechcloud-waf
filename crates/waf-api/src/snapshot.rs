@@ -204,6 +204,9 @@ async fn build(app: &App) -> Result<Snapshot> {
         sqlx::query_as("SELECT token, key_authorization FROM acme_challenges")
             .fetch_all(&mut *tx)
             .await?;
+    let feeds: Vec<Vec<String>> = sqlx::query_scalar("SELECT nets FROM threat_feeds WHERE enabled")
+        .fetch_all(&mut *tx)
+        .await?;
     let platform: Uuid = sqlx::query_scalar("SELECT id FROM organizations WHERE kind = 'platform'")
         .fetch_one(&mut *tx)
         .await?;
@@ -227,7 +230,9 @@ async fn build(app: &App) -> Result<Snapshot> {
         if !has("bot_protection") {
             policy.bot_challenge = false;
             policy.under_attack = false;
+            policy.bots = Default::default();
         }
+        policy.threat_intel &= has("threat_intel");
         if !has("geo_blocking") {
             policy.geo = GeoPolicy::default();
         }
@@ -316,6 +321,7 @@ async fn build(app: &App) -> Result<Snapshot> {
             Err(e) => tracing::error!(?domains, "không giải mã được khoá riêng: {e}"),
         }
     }
+    let threat = out.iter().any(|s| s.policy.threat_intel);
     Ok(Snapshot {
         version,
         challenge_secret: app.challenge_secret(),
@@ -328,6 +334,16 @@ async fn build(app: &App) -> Result<Snapshot> {
                 key_authorization,
             })
             .collect(),
+        // Không gửi khi chưa website nào dùng để cấu hình gọn.
+        threat_nets: if threat {
+            feeds
+                .iter()
+                .flatten()
+                .filter_map(|n| n.parse().ok())
+                .collect()
+        } else {
+            Vec::new()
+        },
     })
 }
 

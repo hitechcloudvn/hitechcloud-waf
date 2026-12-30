@@ -1168,3 +1168,337 @@ async fn certificates_validate_and_hide_keys(db: PgPool) {
     .await;
     assert_eq!(t.snapshot().await.certs[0].key_pem, key);
 }
+
+/// Gửi telemetry một sự kiện và số liệu cho website.
+async fn feed_event(t: &T, site: Uuid, category: &str, uri: &str, location: &str) -> Uuid {
+    let node = t
+        .ok(
+            "POST",
+            "/nodes",
+            &t.root,
+            json!({ "name": Uuid::new_v4().to_string() }),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let id = Uuid::new_v4();
+    let minute = chrono::Utc::now();
+    let b = waf_types::TelemetryBatch {
+        batch_id: Uuid::new_v4(),
+        events: vec![waf_types::Event {
+            id,
+            site_id: site,
+            ts: minute,
+            client_ip: "1.10.16.9".parse().unwrap(),
+            country: None,
+            method: "GET".into(),
+            host: "shop.vn".into(),
+            uri: uri.into(),
+            user_agent: "=cmd|' /C calc'!A0".into(),
+            action: waf_types::EventAction::Blocked,
+            category: category.into(),
+            rule_id: "R".into(),
+            confidence: 90,
+            location: location.into(),
+            evidence: "x".into(),
+        }],
+        stats: vec![waf_types::MinuteStat {
+            site_id: site,
+            minute,
+            requests: 100,
+            blocked: 7,
+            status_5xx: 60,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let q = Request::post("/internal/v1/telemetry")
+        .header("authorization", format!("Bearer {node}"))
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::to_vec(&b).unwrap()))
+        .unwrap();
+    assert_eq!(t.r.clone().oneshot(q).await.unwrap().status(), 204);
+    id
+}
+
+async fn text(t: &T, path: &str, auth: &str) -> String {
+    let r = t.raw("GET", path, auth, None).await;
+    assert_eq!(r.status(), 200, "{path}");
+    assert!(r.headers()[header::CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .starts_with("text/csv"));
+    let b = r.into_body().collect().await.unwrap().to_bytes();
+    String::from_utf8(b.to_vec()).unwrap()
+}
+
+#[sqlx::test]
+async fn false_positives_exports_and_usage(db: PgPool) {
+    let t = setup(db).await;
+    let w = two(&t).await;
+    let site2: Uuid = w.site2.parse().unwrap();
+    let ev = feed_event(&t, site2, "xss", "/b%C3%A0i/1?nd=x", "query:nd").await;
+    let geo = feed_event(&t, site2, "geo", "/", "").await;
+    let ex = format!("/events/{ev}/exception");
+    assert_eq!(t.status("POST", &ex, &w.c1_auth, json!({})).await, 404);
+    let e = t
+        .ok("POST", &ex, &t.root, json!({ "note": "trình soạn thảo" }))
+        .await;
+    assert_eq!(
+        (&e["path"], &e["category"], &e["location"]),
+        (&json!("/bài/1"), &json!("xss"), &json!("query:nd"))
+    );
+    assert_eq!(t.status("POST", &ex, &t.root, json!({})).await, 409);
+    assert_eq!(
+        t.status("POST", &ex, &t.root, json!({ "path": "không-gạch" }))
+            .await,
+        422
+    );
+    assert_eq!(
+        t.status(
+            "POST",
+            &format!("/events/{geo}/exception"),
+            &t.root,
+            json!({})
+        )
+        .await,
+        422
+    );
+    let s = t
+        .ok("GET", &format!("/sites/{site2}"), &t.root, Value::Null)
+        .await;
+    assert_eq!(s["policy"]["exclusions"].as_array().unwrap().len(), 1);
+
+    // Hồ sơ IP chỉ gồm dữ liệu trong phạm vi.
+    let r = t.ok("GET", "/ips/1.10.16.9", &t.root, Value::Null).await;
+    assert_eq!(
+        (&r["events"], &r["sites"][0]["key"]),
+        (&json!(2), &json!("shop2.vn"))
+    );
+    let r = t.ok("GET", "/ips/1.10.16.9", &w.c1_auth, Value::Null).await;
+    assert_eq!((&r["events"], &r["sites"]), (&json!(0), &json!([])));
+    let r = t
+        .ok("GET", "/ips/203.0.113.5", &w.c1_auth, Value::Null)
+        .await;
+    assert_eq!(
+        r["entries"].as_array().unwrap().len(),
+        1,
+        "chỉ mục của mình"
+    );
+
+    let csv = text(&t, "/events/export?category=xss", &t.root).await;
+    assert_eq!(csv.lines().count(), 2);
+    assert!(csv.starts_with('\u{FEFF}') && csv.contains("\"'=cmd|"));
+    assert_eq!(
+        text(&t, "/events/export", &w.c1_auth).await.lines().count(),
+        1
+    );
+
+    // Báo cáo: đại lý chỉ thấy khách của mình, số liệu còn nguyên sau khi xoá website.
+    t.ok("DELETE", &format!("/sites/{site2}"), &t.root, Value::Null)
+        .await;
+    let u = t.ok("GET", "/reports/usage", &t.root, Value::Null).await;
+    let row = u["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["org_id"] == json!(w.c2))
+        .unwrap();
+    assert_eq!(
+        (&row["requests"], &row["blocked"], &row["parent_name"]),
+        (&json!(200), &json!(14), &json!("Đại lý 2"))
+    );
+    let u = t
+        .ok("GET", "/reports/usage", &w.r1_auth, Value::Null)
+        .await
+        .to_string();
+    assert!(u.contains(&w.c1) && !u.contains(&w.c2) && !u.contains("Đại lý 2"));
+    let u = t.ok("GET", "/reports/usage", &w.c1_auth, Value::Null).await;
+    assert_eq!(u["data"].as_array().unwrap().len(), 1);
+    assert!(text(&t, "/reports/usage/export", &t.root)
+        .await
+        .contains("\"200\""));
+    let old = t
+        .ok("GET", "/reports/usage?month=2020-01", &t.root, Value::Null)
+        .await;
+    assert!(old["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["requests"] == 0));
+    assert_eq!(
+        t.status("GET", "/reports/usage?month=2020-13", &t.root, Value::Null)
+            .await,
+        422
+    );
+}
+
+#[sqlx::test]
+async fn templates_respect_quota_and_do_not_duplicate(db: PgPool) {
+    let t = setup(db).await;
+    let w = two(&t).await;
+    let s = t.ok("GET", "/sites", &w.c1_auth, Value::Null).await["data"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let go = |k: &str| format!("/sites/{s}/templates/{k}");
+    // Gói cho 2 quy tắc, đã có 1: bộ WordPress (3) không vừa và không được để lại dấu vết.
+    assert_eq!(
+        t.status("POST", &go("wordpress"), &w.c1_auth, json!({}))
+            .await,
+        402
+    );
+    let n = |v: Value| v.as_array().unwrap().len();
+    let limits = format!("/sites/{s}/rate-limits");
+    assert_eq!(n(t.ok("GET", &limits, &w.c1_auth, Value::Null).await), 1);
+    let r = t.ok("POST", &go("api"), &w.c1_auth, json!({})).await;
+    assert_eq!((&r["rules"], &r["rate_limits"]), (&json!(1), &json!(1)));
+    let r = t.ok("POST", &go("api"), &w.c1_auth, json!({})).await;
+    assert_eq!((&r["rules"], &r["skipped"]), (&json!(0), &json!(2)));
+    assert_eq!(
+        t.status("POST", &go("khong-co"), &w.c1_auth, json!({}))
+            .await,
+        404
+    );
+    assert_eq!(
+        t.status(
+            "POST",
+            &format!("/sites/{}/templates/api", w.site2),
+            &w.c1_auth,
+            json!({})
+        )
+        .await,
+        404
+    );
+}
+
+#[sqlx::test]
+async fn new_policy_features_follow_plan(db: PgPool) {
+    let t = setup(db).await;
+    let w = two(&t).await;
+    let s = t.ok("GET", "/sites", &w.c1_auth, Value::Null).await["data"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let path = format!("/sites/{s}");
+    for p in [
+        json!({ "threat_intel": true }),
+        json!({ "bots": { "ai_crawlers": "block" } }),
+        json!({ "bots": { "verify_search_bots": true } }),
+    ] {
+        assert_eq!(
+            t.status("PATCH", &path, &w.c1_auth, json!({ "policy": p }))
+                .await,
+            402,
+            "{p}"
+        );
+    }
+    // Bảo trì, trang chặn và ngoại lệ có trong mọi gói.
+    t.ok("PATCH", &path, &w.c1_auth, json!({ "policy": { "maintenance": { "enabled": true, "message": "x" }, "block_page": { "title": "Dừng" } } })).await;
+    assert_eq!(
+        t.status(
+            "PATCH",
+            &path,
+            &w.c1_auth,
+            json!({ "policy": { "exclusions": [{ "path": "/*" }] } })
+        )
+        .await,
+        422
+    );
+
+    // Nguồn IP xấu chỉ dành cho nền tảng và chỉ gửi xuống gateway khi có website dùng.
+    let f = json!({ "name": "DROP", "url": "https://example.com/drop.txt" });
+    assert_eq!(
+        t.status("POST", "/threat-feeds", &w.r1_auth, f.clone())
+            .await,
+        403
+    );
+    assert_eq!(
+        t.status(
+            "POST",
+            "/threat-feeds",
+            &t.root,
+            json!({ "name": "x", "url": "https://10.0.0.1/a" })
+        )
+        .await,
+        422
+    );
+    t.ok("POST", "/threat-feeds", &t.root, f.clone()).await;
+    assert_eq!(t.status("POST", "/threat-feeds", &t.root, f).await, 409);
+    sqlx::query("UPDATE threat_feeds SET nets = '{1.10.16.0/20}'")
+        .execute(&t.app.db)
+        .await
+        .unwrap();
+    assert!(t.snapshot().await.threat_nets.is_empty());
+    let org = t.ok("GET", "/auth/me", &t.root, Value::Null).await["org_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let own = t.site(&t.root, &org, "nen-tang.vn").await;
+    let id = own["id"].as_str().unwrap();
+    t.ok(
+        "PATCH",
+        &format!("/sites/{id}"),
+        &t.root,
+        json!({ "policy": { "threat_intel": true } }),
+    )
+    .await;
+    let d = own["domains"][0]["id"].as_str().unwrap();
+    t.ok(
+        "POST",
+        &format!("/sites/{id}/domains/{d}/verify"),
+        &t.root,
+        json!({ "force": true }),
+    )
+    .await;
+    assert_eq!(t.snapshot().await.threat_nets.len(), 1);
+    let r = t.ok("GET", "/ips/1.10.17.1", &t.root, Value::Null).await;
+    assert_eq!(r["threat_feeds"], json!(["DROP"]));
+}
+
+#[sqlx::test]
+async fn alert_channels_are_validated(db: PgPool) {
+    let t = setup(db).await;
+    let w = two(&t).await;
+    let h = |kind: &str, url: &str, target: &str| json!({ "name": "k", "kind": kind, "url": url, "target": target, "topics": ["attack_spike", "origin_errors"] });
+    let tg = "https://api.telegram.org/bot1:x/sendMessage";
+    for (b, want) in [
+        (h("telegram", tg, "-100123"), 201),
+        (h("telegram", tg, "@kenh"), 201),
+        (h("telegram", tg, "abc"), 422),
+        (
+            h(
+                "telegram",
+                "https://api.telegram.org/bot1:x/deleteWebhook",
+                "1",
+            ),
+            422,
+        ),
+        (h("slack", "https://hooks.slack.com/services/x", ""), 201),
+        (h("discord", "http://discord.com/api/webhooks/x", ""), 422),
+        (h("sms", tg, ""), 422),
+        (h("email", "", "c1@x.vn"), 422),
+    ] {
+        assert_eq!(
+            t.status("POST", "/webhooks", &w.c1_auth, b.clone()).await,
+            want,
+            "{b}"
+        );
+    }
+    let logs = t
+        .ok("GET", "/audit-logs?q=webhook", &w.c1_auth, Value::Null)
+        .await
+        .to_string();
+    assert!(
+        !logs.contains("api.telegram.org"),
+        "token không được nằm trong nhật ký"
+    );
+    let org: Uuid = w.c1.parse().unwrap();
+    assert!(crate::webhook::is_member(&t.app, org, "C1@x.vn")
+        .await
+        .unwrap());
+    assert!(!crate::webhook::is_member(&t.app, org, "c2@x.vn")
+        .await
+        .unwrap());
+}

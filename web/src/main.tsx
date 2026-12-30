@@ -16,8 +16,10 @@ import { SitePage, Sites } from './pages/sites'
 import { Certs, Inspect, Ips, Rules } from './pages/protect'
 import { Orgs, Plans } from './pages/business'
 import { Keys, Roles, Users } from './pages/access'
-import { Audit, Branding, Nodes, Webhooks } from './pages/ops'
+import { Audit, Branding, Feeds, Nodes, Webhooks } from './pages/ops'
 import Profile from './pages/profile'
+import Usage from './pages/usage'
+import { useAttackNotice } from './notify'
 import { Btn, ErrorNote, Head, Loading, toast, Toasts } from './ui'
 
 const client = new QueryClient({
@@ -45,16 +47,21 @@ const NAV: [string, Item[]][] = [
     ['/dai-ly', 'Đại lý', 'orgs.read', <Orgs key="r" kind="reseller" />, ['platform']],
     ['/khach-hang', 'Khách hàng', 'orgs.read', <Orgs key="c" kind="client" />],
     ['/goi-dich-vu', 'Gói dịch vụ', 'plans.read', <Plans />],
+    ['/muc-su-dung', 'Mức sử dụng', 'orgs.read', <Usage />, ['platform', 'reseller']],
   ]],
   ['Tổ chức', [
+    ['/muc-su-dung', 'Mức sử dụng', 'events.read', <Usage />, ['client']],
     ['/nguoi-dung', 'Người dùng', 'users.read', <Users />],
     ['/vai-tro', 'Vai trò', 'users.read', <Roles />],
     ['/khoa-api', 'Khoá API', 'apikeys.write', <Keys />],
-    ['/canh-bao', 'Cảnh báo webhook', 'webhooks.write', <Webhooks />],
+    ['/canh-bao', 'Kênh cảnh báo', 'webhooks.write', <Webhooks />],
     ['/nhat-ky', 'Nhật ký hoạt động', 'audit.read', <Audit />],
     ['/thuong-hieu', 'Thương hiệu', 'branding.write', <Branding />, ['reseller']],
   ]],
-  ['Hệ thống', [['/gateway', 'Gateway', 'nodes.read', <Nodes />]]],
+  ['Hệ thống', [
+    ['/gateway', 'Gateway', 'nodes.read', <Nodes />],
+    ['/nguon-ip', 'Nguồn IP xấu', 'nodes.read', <Feeds />],
+  ]],
 ]
 
 function Shell({ me, b }: { me: S['Me']; b?: S['Branding'] }) {
@@ -62,6 +69,7 @@ function Shell({ me, b }: { me: S['Me']; b?: S['Branding'] }) {
   const loc = useLocation()
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [loc.pathname])
+  useAttackNotice(me.permissions.includes('events.read'))
   const show = (i: Item) => me.permissions.includes(i[2]) && (!i[4] || i[4].includes(me.org_kind))
   const items = NAV.flatMap(([, l]) => l).filter(show)
   const logout = async () => {
